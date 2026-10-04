@@ -31,7 +31,8 @@ if (!isset($_SESSION['user_data']) || !isset($_SESSION['authenticated']) || !$_S
         header('Content-Type: application/json');
         echo json_encode(['success' => false, 'message' => 'Sesión no válida, inicia sesión nuevamente']);
     } else {
-        header('Location: ' . rtrim(APP_URL, '/') . '/login.php');
+        $appPath = rtrim(parse_url(APP_URL, PHP_URL_PATH) ?: '', '/');
+        header('Location: ' . $appPath . '/login.php');
     }
     exit;
 }
