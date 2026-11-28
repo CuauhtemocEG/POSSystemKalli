@@ -1,4 +1,4 @@
-<div class="view-wide pt-20">
+<div class="view-wide pt-20 operations-view breakfast-view">
 <!-- Incluir sistema de notificaciones de sonido -->
 <script src="js/notification-sound.js"></script>
 <!-- Custom Styles for Enhanced Breakfast View -->
@@ -113,6 +113,18 @@
     animation: pulse-scale 1s infinite;
   }
 </style>
+
+<div class="operations-page-header station-header breakfast-header">
+  <div>
+    <span class="operations-eyebrow"><i class="bi bi-sunrise"></i> Comanderas</span>
+    <h1>Desayunos</h1>
+    <p>Pedidos del turno matutino, notas especiales y preparación.</p>
+  </div>
+  <div class="operations-live-status">
+    <span class="live-dot"></span>
+    <span>Actualización automática</span>
+  </div>
+</div>
 
 <!-- Breakfast Status Cards - Compact Version -->
 <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">

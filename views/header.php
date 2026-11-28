@@ -340,7 +340,7 @@
   </style>
 </head>
 
-<body class="dark bg-gradient-to-br from-dark-900 via-dark-800 to-dark-900 min-h-screen text-white font-montserrat <?= isset($isKioskMode) && $isKioskMode ? 'kiosk-mode' : '' ?>">
+<body class="dark app-shell min-h-screen text-white font-montserrat <?= isset($isKioskMode) && $isKioskMode ? 'kiosk-mode' : '' ?>">
   <?php include 'navbar.php'; ?>
   
   <!-- 
@@ -353,5 +353,5 @@
     - view-compact: Layout compacto con max-width 1280px
     - view-minimal: Sin padding para control total
   -->
-  <main class="pt-16 min-h-screen <?= isset($isKioskMode) && $isKioskMode ? '' : 'px-4 sm:px-6 lg:px-8' ?>" id="main-content">
+  <main class="app-main min-h-screen" id="main-content">
     <!-- El contenido de las vistas se insertará aquí -->

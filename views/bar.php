@@ -1,4 +1,4 @@
-<div class="view-wide pt-20">
+<div class="view-wide pt-20 operations-view bar-view">
 <!-- Incluir sistema de notificaciones de sonido -->
 <script src="js/notification-sound.js"></script>
 <!-- Custom Styles for Enhanced Bar View -->
@@ -113,6 +113,18 @@
     animation: pulse-scale 1s infinite;
   }
 </style>
+
+<div class="operations-page-header station-header bar-header">
+  <div>
+    <span class="operations-eyebrow"><i class="bi bi-cup-straw"></i> Comanderas</span>
+    <h1>Bar</h1>
+    <p>Bebidas por mesa, cantidades pendientes y productos preparados.</p>
+  </div>
+  <div class="operations-live-status">
+    <span class="live-dot"></span>
+    <span>Actualización automática</span>
+  </div>
+</div>
 
 <!-- Bar Status Cards - Compact Version -->
 <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">

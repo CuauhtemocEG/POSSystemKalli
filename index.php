@@ -176,6 +176,8 @@ switch ($page) {
         include 'views/mesas.php';
 }
 ?>
+  <link rel="stylesheet" href="assets/css/professional-operations.css?v=20261128">
+  <link rel="stylesheet" href="assets/css/frontend-shell.css?v=20261128">
   </main>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
   <script src="js/auth.js"></script>

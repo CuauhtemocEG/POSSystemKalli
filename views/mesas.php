@@ -393,7 +393,31 @@ document.addEventListener('DOMContentLoaded', function() {
 <?php endif; ?>
 
 <!-- === KIOSK CONTAINER === -->
-<div class="kiosk-mesas-container">
+<div class="kiosk-mesas-container tables-view">
+
+<div class="operations-page-header tables-page-header">
+  <div>
+    <span class="operations-eyebrow">Servicio en piso</span>
+    <h1>Distribución de mesas</h1>
+    <p>Estado de ocupación, mesero, total activo y acceso al POS.</p>
+  </div>
+  <div class="operations-live-status">
+    <span class="live-dot"></span>
+    <span>Actualización en tiempo real</span>
+  </div>
+</div>
+
+<div class="table-toolbar" role="region" aria-label="Herramientas de mesas">
+  <label class="table-search">
+    <i class="bi bi-search"></i>
+    <input id="buscarMesa" type="search" placeholder="Buscar mesa o mesero..." autocomplete="off">
+  </label>
+  <div class="table-filter-group" aria-label="Filtrar mesas">
+    <button type="button" class="table-filter active" data-table-filter="all">Todas</button>
+    <button type="button" class="table-filter" data-table-filter="occupied">Ocupadas</button>
+    <button type="button" class="table-filter" data-table-filter="free">Disponibles</button>
+  </div>
+</div>
 
 <!-- Statistics Section - Kiosk Optimized -->
 <div class="kiosk-stats">
@@ -1065,6 +1089,41 @@ document.addEventListener('DOMContentLoaded', function() {
     window.actualizarEstadoMesas = actualizarEstadoMesas;
     window.iniciarActualizacionAutomatica = iniciarActualizacionAutomatica;
     window.detenerActualizacionAutomatica = detenerActualizacionAutomatica;
+});
+</script>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const searchInput = document.getElementById('buscarMesa');
+    const filterButtons = document.querySelectorAll('.table-filter');
+    const tableCards = document.querySelectorAll('.kiosk-mesa-card[data-mesa-id]');
+    let activeFilter = 'all';
+
+    function applyTableFilters() {
+        const search = (searchInput?.value || '').trim().toLowerCase();
+
+        tableCards.forEach(card => {
+            const occupied = card.dataset.ordenAbierta === '1';
+            const text = card.textContent.toLowerCase();
+            const matchesSearch = !search || text.includes(search);
+            const matchesStatus =
+                activeFilter === 'all' ||
+                (activeFilter === 'occupied' && occupied) ||
+                (activeFilter === 'free' && !occupied);
+
+            card.style.display = matchesSearch && matchesStatus ? '' : 'none';
+        });
+    }
+
+    searchInput?.addEventListener('input', applyTableFilters);
+    filterButtons.forEach(button => {
+        button.addEventListener('click', function() {
+            activeFilter = this.dataset.tableFilter || 'all';
+            filterButtons.forEach(item => item.classList.remove('active'));
+            this.classList.add('active');
+            applyTableFilters();
+        });
+    });
 });
 </script>
 

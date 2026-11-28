@@ -130,9 +130,67 @@
             background-color: #3b82f6;
             border-color: #3b82f6;
         }
+
+        .login-theme-toggle {
+            position: fixed;
+            z-index: 30;
+            top: 20px;
+            right: 20px;
+            width: 44px;
+            height: 44px;
+            display: grid;
+            place-items: center;
+            border: 1px solid rgba(148, 163, 184, 0.20);
+            border-radius: 12px;
+            background: rgba(15, 23, 42, 0.82);
+            color: #cbd5e1;
+            backdrop-filter: blur(12px);
+            cursor: pointer;
+            transition: 180ms ease;
+        }
+
+        body.theme-light-login {
+            background: #eef2f7;
+        }
+
+        body.theme-light-login::before {
+            background-image:
+                linear-gradient(90deg, rgba(37, 99, 235, 0.05) 1px, transparent 1px),
+                linear-gradient(rgba(37, 99, 235, 0.05) 1px, transparent 1px);
+        }
+
+        body.theme-light-login::after {
+            background: radial-gradient(circle at 50% 0%, rgba(37, 99, 235, 0.10), transparent 50%);
+        }
+
+        body.theme-light-login .login-container {
+            background: rgba(255, 255, 255, 0.96);
+            border-color: rgba(51, 65, 85, 0.12);
+            box-shadow: 0 24px 60px rgba(71, 85, 105, 0.18);
+        }
+
+        body.theme-light-login h1,
+        body.theme-light-login label {
+            color: #0f172a !important;
+        }
+
+        body.theme-light-login .input-field {
+            background: #f8fafc;
+            border-color: #dbe3ef;
+            color: #0f172a;
+        }
+
+        body.theme-light-login .login-theme-toggle {
+            background: rgba(255, 255, 255, 0.92);
+            color: #475569;
+            box-shadow: 0 10px 30px rgba(71, 85, 105, 0.12);
+        }
     </style>
 </head>
 <body class="min-h-screen flex items-center justify-center px-4 py-8 relative">
+    <button type="button" class="login-theme-toggle" id="login-theme-toggle" aria-label="Cambiar tema">
+        <i class="bi bi-moon-stars-fill" id="login-theme-icon"></i>
+    </button>
     
     <div class="login-container w-full max-w-md p-8 md:p-10 rounded-3xl relative z-10">
         
@@ -253,10 +311,36 @@
     </div>
 
     <script>
+        (function() {
+            const savedTheme = localStorage.getItem('kalli-theme');
+            const initialTheme = savedTheme || (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+
+            function applyLoginTheme(theme) {
+                document.body.classList.toggle('theme-light-login', theme === 'light');
+                const icon = document.getElementById('login-theme-icon');
+                if (icon) icon.className = theme === 'light' ? 'bi bi-sun-fill' : 'bi bi-moon-stars-fill';
+            }
+
+            applyLoginTheme(initialTheme);
+
+            document.addEventListener('DOMContentLoaded', function() {
+                applyLoginTheme(initialTheme);
+                document.getElementById('login-theme-toggle')?.addEventListener('click', function() {
+                    const isLight = document.body.classList.toggle('theme-light-login');
+                    const nextTheme = isLight ? 'light' : 'dark';
+                    localStorage.setItem('kalli-theme', nextTheme);
+                    const icon = document.getElementById('login-theme-icon');
+                    if (icon) icon.className = isLight ? 'bi bi-sun-fill' : 'bi bi-moon-stars-fill';
+                });
+            });
+        })();
+
         // Limpiar caché y cookies al cargar la página de login
         window.addEventListener('load', function() {
             // Limpiar localStorage y sessionStorage
+            const kalliTheme = localStorage.getItem('kalli-theme');
             localStorage.clear();
+            if (kalliTheme) localStorage.setItem('kalli-theme', kalliTheme);
             sessionStorage.clear();
             
             // Limpiar caché si está disponible
@@ -304,7 +388,9 @@
             
             try {
                 // IMPORTANTE: Limpiar todo antes de iniciar nueva sesión
+                const kalliTheme = localStorage.getItem('kalli-theme');
                 localStorage.clear();
+                if (kalliTheme) localStorage.setItem('kalli-theme', kalliTheme);
                 sessionStorage.clear();
                 document.cookie.split(";").forEach(function(c) { 
                     document.cookie = c.replace(/^ +/, "").replace(/=.*/, "=;expires=" + new Date().toUTCString() + ";path=/"); 
