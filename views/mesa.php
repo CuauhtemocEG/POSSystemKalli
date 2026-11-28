@@ -723,8 +723,9 @@ $impresora_configurada = !empty($config_impresion['nombre_impresora'] ?? '');
                     </div>
                     <h3 class="text-white text-2xl font-bold mb-3">No hay orden abierta</h3>
                     <p class="text-slate-400 mb-6">Inicia una nueva orden para comenzar a agregar productos</p>
-                    <form method="post" action="/POSSystemKalli/controllers/nueva_orden.php">
+                    <form method="post" action="/POSSystemKalli/controllers/nueva_orden.php" id="form-nueva-orden">
                         <input type="hidden" name="mesa_id" value="<?= $mesa_id ?>">
+                        <input type="hidden" name="numero_personas" id="numero-personas" value="">
                         <button type="submit" class="bg-gradient-to-r from-green-600 to-green-700 hover:from-green-700 hover:to-green-800 text-white py-4 px-8 rounded-xl font-bold shadow-lg hover:shadow-xl transition-all">
                             <i class="bi bi-plus-circle mr-2"></i>Abrir Nueva Orden
                         </button>
@@ -738,6 +739,44 @@ $impresora_configurada = !empty($config_impresion['nombre_impresora'] ?? '');
 <script>
     const mesaId = <?= $mesa_id ?>;
     const ordenId = <?= $orden_id ?>;
+
+    // Pregunta el número de personas antes de abrir la orden
+    (function() {
+        const form = document.getElementById('form-nueva-orden');
+        if (!form) return;
+        form.addEventListener('submit', function(e) {
+            if (form.dataset.confirmado === '1') return;
+            e.preventDefault();
+            Swal.fire({
+                title: '¿Cuántas personas?',
+                text: 'Número de comensales en la mesa',
+                input: 'number',
+                inputValue: 2,
+                inputAttributes: { min: 1, max: 99, step: 1, inputmode: 'numeric' },
+                showCancelButton: true,
+                confirmButtonText: 'Abrir orden',
+                cancelButtonText: 'Cancelar',
+                confirmButtonColor: '#10b981',
+                background: '#1f2937',
+                color: '#ffffff',
+                didOpen: function() {
+                    const input = Swal.getInput();
+                    if (input) { input.focus(); input.select(); }
+                },
+                inputValidator: function(value) {
+                    const n = Number(value);
+                    if (!Number.isInteger(n) || n < 1 || n > 99) {
+                        return 'Ingrese un número entre 1 y 99';
+                    }
+                }
+            }).then(function(result) {
+                if (!result.isConfirmed) return;
+                document.getElementById('numero-personas').value = parseInt(result.value, 10);
+                form.dataset.confirmado = '1';
+                form.submit();
+            });
+        });
+    })();
     const esAdministrador = <?= $esAdministrador ? 'true' : 'false' ?>;
     const puedeAnularPagos = <?= in_array($userInfo['rol'], ['administrador', 'cajero'], true) ? 'true' : 'false' ?>;
 

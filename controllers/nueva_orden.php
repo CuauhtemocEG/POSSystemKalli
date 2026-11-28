@@ -4,11 +4,17 @@ require_once '../auth-check.php';
 
 $pdo = conexion();
 $mesa_id = intval($_POST['mesa_id'] ?? 0);
+$numero_personas = intval($_POST['numero_personas'] ?? 0);
 $userInfo = getUserInfo();
 $usuario_id = $userInfo['id'] ?? null;
 
 if (!$mesa_id) {
     header("Location: ../index.php?page=mesas&error=mesa_no_seleccionada");
+    exit;
+}
+
+if ($numero_personas < 1 || $numero_personas > 99) {
+    header("Location: ../index.php?page=mesa&id=$mesa_id&error=" . urlencode('Indique el número de personas (1 a 99)'));
     exit;
 }
 
@@ -59,8 +65,8 @@ try {
     }
     
     // Crear nueva orden con campos básicos, incluyendo el usuario que la abre
-    $stmt = $pdo->prepare("INSERT INTO ordenes (mesa_id, codigo, estado, total, usuario_id) VALUES (?, ?, 'abierta', 0.00, ?)");
-    $stmt->execute([$mesa_id, $codigo, $usuario_id]);
+    $stmt = $pdo->prepare("INSERT INTO ordenes (mesa_id, codigo, estado, total, usuario_id, numero_personas) VALUES (?, ?, 'abierta', 0.00, ?, ?)");
+    $stmt->execute([$mesa_id, $codigo, $usuario_id, $numero_personas]);
     
     $orden_id = $pdo->lastInsertId();
     

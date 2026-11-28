@@ -127,6 +127,7 @@ try {
         ['Código', $orden['codigo']],
         ['Mesa', $orden['mesa_nombre']],
         ['Mesero', $orden['mesero_nombre'] ?: 'Sin asignar'],
+        ['Personas', $orden['numero_personas'] ?? '-'],
         ['Estado', ucfirst($orden['estado'])],
         ['Creada', date('d/m/Y H:i', strtotime($orden['creada_en']))],
         ['Cerrada', !empty($orden['cerrada_en']) ? date('d/m/Y H:i', strtotime($orden['cerrada_en'])) : '-'],

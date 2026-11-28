@@ -74,6 +74,11 @@ $ordenCerrada = $orden['estado'] !== 'abierta';
     </div>
     
     <div class="space-y-2">
+      <label class="text-sm font-medium text-gray-400">Personas</label>
+      <p class="text-lg font-semibold text-white"><?= !empty($orden['numero_personas']) ? intval($orden['numero_personas']) : '<span class="text-gray-400">-</span>' ?></p>
+    </div>
+
+    <div class="space-y-2">
       <label class="text-sm font-medium text-gray-400">Estado</label>
       <div>
         <?php
