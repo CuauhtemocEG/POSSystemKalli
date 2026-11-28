@@ -1,0 +1,38 @@
+# Secretos y entorno
+.env
+.env.*
+!.env.example
+
+# Dependencias
+/vendor/
+
+# Datos en tiempo de ejecución
+/storage/logs/*
+/storage/cache/*
+!/storage/logs/.gitkeep
+!/storage/cache/.gitkeep
+/public/uploads/*
+!/public/uploads/.gitkeep
+!/public/uploads/products/
+/public/uploads/products/*
+!/public/uploads/products/.gitkeep
+!/public/uploads/invoices/
+/public/uploads/invoices/*
+!/public/uploads/invoices/.gitkeep
+
+# Sistema / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/settings.json
+*.log
+/storage/documents/*
+!/storage/documents/.gitkeep
+/storage/sessions/*
+!/storage/sessions/.gitkeep
+
+# Compilados y generados
+*.swp
+*.swo
+*~
+.env.local
