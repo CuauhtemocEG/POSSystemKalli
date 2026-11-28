@@ -44,7 +44,9 @@ $navItems = [
 <aside class="app-sidebar" id="app-sidebar" aria-label="Navegación principal">
   <div class="app-brand">
     <a href="index.php?page=mesas" class="app-brand-link" aria-label="Ir a mesas">
-      <span class="app-brand-mark"><i class="bi bi-grid-3x3-gap-fill"></i></span>
+      <span class="app-brand-mark">
+        <img src="assets/img/kalliblanco.png" alt="Kalli Jaguar POS">
+      </span>
       <span class="app-brand-copy">
         <strong>Kalli Jaguar</strong>
         <small>Punto de venta</small>
@@ -96,8 +98,8 @@ $navItems = [
 
 <header class="app-topbar">
   <div class="app-topbar-left">
-    <button type="button" class="app-icon-button app-menu-button" id="app-menu-button" aria-label="Abrir navegación">
-      <i class="bi bi-list"></i>
+    <button type="button" class="app-icon-button app-sidebar-toggle" id="app-sidebar-toggle" aria-label="Comprimir barra lateral" title="Comprimir barra lateral">
+      <i class="bi bi-layout-sidebar-inset" id="app-sidebar-toggle-icon"></i>
     </button>
     <div class="app-breadcrumb">
       <span>Kalli Jaguar</span>
@@ -154,8 +156,33 @@ $navItems = [
 
     const sidebar = document.getElementById('app-sidebar');
     const backdrop = document.getElementById('app-sidebar-backdrop');
-    const openMenu = document.getElementById('app-menu-button');
+    const sidebarToggle = document.getElementById('app-sidebar-toggle');
+    const sidebarToggleIcon = document.getElementById('app-sidebar-toggle-icon');
     const closeMenu = document.getElementById('app-sidebar-close');
+
+    const savedCollapsed = localStorage.getItem('kalli-sidebar') === 'collapsed';
+    if (savedCollapsed) document.body.classList.add('sidebar-collapsed');
+
+    function isMobileLayout() {
+      return window.matchMedia('(max-width: 1024px)').matches;
+    }
+
+    function syncSidebarToggle() {
+      if (!sidebarToggleIcon) return;
+      if (isMobileLayout()) {
+        sidebarToggleIcon.className = 'bi bi-list';
+        sidebarToggle.setAttribute('aria-label', 'Abrir barra lateral');
+      } else {
+        const collapsed = document.body.classList.contains('sidebar-collapsed');
+        sidebarToggleIcon.className = collapsed
+          ? 'bi bi-layout-sidebar'
+          : 'bi bi-layout-sidebar-inset';
+        sidebarToggle.setAttribute('aria-label', collapsed ? 'Expandir barra lateral' : 'Comprimir barra lateral');
+        sidebarToggle.title = collapsed ? 'Expandir barra lateral' : 'Comprimir barra lateral';
+      }
+    }
+
+    syncSidebarToggle();
 
     function setMenu(open) {
       sidebar?.classList.toggle('open', open);
@@ -163,9 +190,20 @@ $navItems = [
       document.body.classList.toggle('menu-open', open);
     }
 
-    openMenu?.addEventListener('click', () => setMenu(true));
+    sidebarToggle?.addEventListener('click', function() {
+      if (isMobileLayout()) {
+        setMenu(!sidebar.classList.contains('open'));
+        return;
+      }
+
+      const collapsed = document.body.classList.toggle('sidebar-collapsed');
+      localStorage.setItem('kalli-sidebar', collapsed ? 'collapsed' : 'expanded');
+      syncSidebarToggle();
+    });
+
     closeMenu?.addEventListener('click', () => setMenu(false));
     backdrop?.addEventListener('click', () => setMenu(false));
+    window.addEventListener('resize', syncSidebarToggle);
 
     const userButton = document.getElementById('app-user-button');
     const userMenu = document.getElementById('app-user-menu');

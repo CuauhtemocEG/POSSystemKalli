@@ -47,16 +47,22 @@
 }
 
 .app-brand-mark {
-  width: 38px;
-  height: 38px;
+  width: 44px;
+  height: 44px;
   display: grid;
   place-items: center;
-  border: 1px solid rgba(96, 165, 250, 0.28);
+  flex: 0 0 auto;
+  border: 1px solid rgba(96, 165, 250, 0.20);
   border-radius: 11px;
-  background: linear-gradient(135deg, #2563eb, #4f46e5);
-  box-shadow: 0 10px 24px rgba(37, 99, 235, 0.28);
-  color: white;
-  font-size: 1rem;
+  background: rgba(15, 23, 42, 0.72);
+  overflow: hidden;
+}
+
+.app-brand-mark img {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+  display: block;
 }
 
 .app-brand-copy {
@@ -160,6 +166,73 @@
   position: relative;
   padding: 10px;
   border-top: 1px solid var(--shell-border);
+}
+
+body.sidebar-collapsed {
+  --shell-sidebar: 76px;
+}
+
+body.sidebar-collapsed .app-sidebar {
+  width: var(--shell-sidebar);
+}
+
+body.sidebar-collapsed .app-brand {
+  justify-content: center;
+  padding: 0 10px;
+}
+
+body.sidebar-collapsed .app-brand-link {
+  justify-content: center;
+  width: 100%;
+}
+
+body.sidebar-collapsed .app-brand-copy,
+body.sidebar-collapsed .app-nav-label,
+body.sidebar-collapsed .app-nav-link > span:last-child,
+body.sidebar-collapsed .app-user-copy,
+body.sidebar-collapsed .app-user-card > .bi {
+  display: none;
+}
+
+body.sidebar-collapsed .app-brand-mark {
+  width: 46px;
+  height: 46px;
+}
+
+body.sidebar-collapsed .app-navigation {
+  padding: 14px 8px;
+}
+
+body.sidebar-collapsed .app-nav-link {
+  justify-content: center;
+  min-height: 46px;
+  padding: 7px;
+}
+
+body.sidebar-collapsed .app-nav-icon {
+  width: 34px;
+  height: 34px;
+}
+
+body.sidebar-collapsed .app-sidebar-footer {
+  padding: 8px;
+}
+
+body.sidebar-collapsed .app-user-card {
+  justify-content: center;
+  padding: 7px;
+}
+
+body.sidebar-collapsed .app-avatar {
+  width: 42px;
+  height: 42px;
+}
+
+body.sidebar-collapsed .app-user-menu {
+  left: 68px;
+  right: auto;
+  bottom: 10px;
+  width: 210px;
 }
 
 .app-user-card {
@@ -472,6 +545,43 @@ body.theme-light .product-item {
 
   .app-sidebar.open {
     transform: translateX(0);
+  }
+
+  body.sidebar-collapsed .app-sidebar {
+    width: 220px;
+  }
+
+  body.sidebar-collapsed .app-brand {
+    justify-content: space-between;
+  }
+
+  body.sidebar-collapsed .app-brand-copy,
+  body.sidebar-collapsed .app-nav-label,
+  body.sidebar-collapsed .app-nav-link > span:last-child,
+  body.sidebar-collapsed .app-user-copy,
+  body.sidebar-collapsed .app-user-card > .bi {
+    display: inline-flex;
+  }
+
+  body.sidebar-collapsed .app-nav-label {
+    display: block;
+  }
+
+  body.sidebar-collapsed .app-brand-copy,
+  body.sidebar-collapsed .app-user-copy {
+    display: flex;
+  }
+
+  body.sidebar-collapsed .app-nav-link {
+    justify-content: flex-start;
+  }
+
+  body.sidebar-collapsed .app-sidebar-footer {
+    padding: 10px;
+  }
+
+  body.sidebar-collapsed .app-user-card {
+    justify-content: flex-start;
   }
 
   .app-sidebar-close {

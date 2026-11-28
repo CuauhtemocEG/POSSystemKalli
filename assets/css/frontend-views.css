@@ -1,0 +1,278 @@
+/* Shared correction layer for every application view */
+.app-shell,
+.app-shell html,
+.app-shell body {
+  min-width: 0;
+}
+
+body.app-shell:not(.kiosk-mode),
+body.app-shell:not(.kiosk-mode) html {
+  width: 100%;
+}
+
+.app-view-shell {
+  width: 100%;
+  min-width: 0;
+  max-width: 1680px;
+  margin: 0 auto;
+  padding: 24px 28px 48px;
+}
+
+.app-view-mesas,
+.app-view-cocina,
+.app-view-bar,
+.app-view-desayunos,
+.app-view-reportes,
+.app-view-ordenes,
+.app-view-detalleOrder,
+.app-view-orden-detalle {
+  max-width: 1920px;
+}
+
+.app-view-mesa.is-kiosk {
+  max-width: none;
+  width: 100%;
+  padding: 0;
+}
+
+.app-view-mesa.is-kiosk .kiosk-container {
+  width: 100%;
+  height: calc(100vh - var(--shell-topbar));
+  min-height: 0;
+  padding-top: 0;
+}
+
+.app-view-mesas .kiosk-mesas-container {
+  min-height: calc(100vh - var(--shell-topbar) - 24px);
+  padding-top: 8px;
+}
+
+.app-view-cocina .operations-view,
+.app-view-bar .operations-view,
+.app-view-desayunos .operations-view {
+  min-height: calc(100vh - var(--shell-topbar) - 20px);
+  margin: 0;
+  padding: 8px 0 24px !important;
+}
+
+.app-view-shell > .container,
+.app-view-shell > .max-w-6xl,
+.app-view-shell > .max-w-7xl,
+.app-view-shell > [class*="max-w-"] {
+  width: 100%;
+  max-width: 1680px;
+  margin-right: auto;
+  margin-left: auto;
+}
+
+.app-view-promociones {
+  max-width: 1920px;
+  padding: 16px 24px 48px;
+}
+
+.app-view-promociones > .min-h-screen {
+  min-height: calc(100vh - var(--shell-topbar) - 32px);
+  background: transparent !important;
+  padding: 0;
+}
+
+.app-view-promociones #promocionesContainer {
+  min-height: 180px;
+}
+
+.app-view-usuarios {
+  max-width: 1680px;
+  padding-top: 16px;
+}
+
+.app-view-usuarios > .max-w-6xl {
+  max-width: 1680px;
+  width: 100%;
+  padding: 8px 0 32px;
+}
+
+.app-view-configuracion,
+.app-view-autorizaciones {
+  max-width: 1680px;
+}
+
+.app-view-configuracion > .container,
+.app-view-autorizaciones > .container {
+  width: 100%;
+  max-width: 1680px;
+  padding-top: 8px;
+  padding-right: 0;
+  padding-left: 0;
+}
+
+.app-view-productos,
+.app-view-ordenes,
+.app-view-reportes,
+.app-view-detalleOrder,
+.app-view-error-403 {
+  max-width: 1920px;
+}
+
+.app-view-ordenes {
+  padding-top: 16px;
+}
+
+.app-view-reportes {
+  padding-top: 16px;
+  overflow-x: hidden;
+}
+
+.app-view-reportes > div,
+.app-view-ordenes > div,
+.app-view-productos > div,
+.app-view-detalleOrder > div {
+  min-width: 0;
+}
+
+.app-view-shell table {
+  width: 100%;
+}
+
+.app-view-shell .overflow-x-auto,
+.app-view-shell [class*="overflow-x-auto"] {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(100, 116, 139, 0.55) transparent;
+}
+
+.app-view-shell input,
+.app-view-shell select,
+.app-view-shell textarea,
+.app-view-shell button {
+  font: inherit;
+}
+
+.app-view-shell [class*="rounded-"][class*="shadow"] {
+  backdrop-filter: blur(12px);
+}
+
+.app-view-shell [class*="grid-cols"] {
+  min-width: 0;
+}
+
+/* Light theme correction for legacy view panels */
+body.theme-light .app-view-shell [class*="bg-dark-900"],
+body.theme-light .app-view-shell [class*="bg-dark-800"],
+body.theme-light .app-view-shell [class*="bg-dark-700"],
+body.theme-light .app-view-shell [class*="bg-slate-900"],
+body.theme-light .app-view-shell [class*="bg-slate-800"],
+body.theme-light .app-view-shell [class*="bg-slate-700"],
+body.theme-light .app-view-shell [class*="bg-gray-900"],
+body.theme-light .app-view-shell [class*="bg-gray-800"],
+body.theme-light .app-view-shell [class*="bg-gray-700"] {
+  background-color: rgba(255, 255, 255, 0.94) !important;
+  border-color: rgba(51, 65, 85, 0.12) !important;
+  box-shadow: 0 12px 30px rgba(71, 85, 105, 0.09) !important;
+}
+
+body.theme-light .app-view-shell [class*="bg-slate-600"],
+body.theme-light .app-view-shell [class*="bg-gray-600"],
+body.theme-light .app-view-shell [class*="bg-dark-600"] {
+  background-color: #eef2f7 !important;
+  border-color: rgba(51, 65, 85, 0.12) !important;
+}
+
+body.theme-light .app-view-shell [class~="text-white"]:not(button):not(a[class*="bg-"]) {
+  color: #0f172a !important;
+}
+
+body.theme-light .app-view-shell button[class~="text-white"],
+body.theme-light .app-view-shell a[class~="text-white"][class*="bg-"] {
+  color: #ffffff !important;
+}
+
+body.theme-light .app-view-shell [class*="text-gray-300"],
+body.theme-light .app-view-shell [class*="text-gray-400"],
+body.theme-light .app-view-shell [class*="text-slate-300"],
+body.theme-light .app-view-shell [class*="text-slate-400"] {
+  color: #64748b !important;
+}
+
+body.theme-light .app-view-shell [class*="border-dark-"],
+body.theme-light .app-view-shell [class*="border-slate-"],
+body.theme-light .app-view-shell [class*="border-gray-"] {
+  border-color: rgba(51, 65, 85, 0.12) !important;
+}
+
+body.theme-light .app-view-shell input,
+body.theme-light .app-view-shell select,
+body.theme-light .app-view-shell textarea {
+  background-color: #f8fafc !important;
+  border-color: #dbe3ef !important;
+  color: #0f172a !important;
+}
+
+body.theme-light .app-view-shell input::placeholder,
+body.theme-light .app-view-shell textarea::placeholder {
+  color: #94a3b8 !important;
+}
+
+body.theme-light .app-view-shell table {
+  background: #ffffff;
+  color: #334155;
+}
+
+body.theme-light .app-view-shell thead,
+body.theme-light .app-view-shell th {
+  background: #f1f5f9 !important;
+  color: #475569 !important;
+}
+
+body.theme-light .app-view-shell tbody tr {
+  border-color: #e2e8f0;
+}
+
+@media (max-width: 1280px) {
+  .app-view-shell {
+    padding-right: 20px;
+    padding-left: 20px;
+  }
+
+  .app-view-cocina .operations-view,
+  .app-view-bar .operations-view,
+  .app-view-desayunos .operations-view {
+    padding-right: 0;
+    padding-left: 0;
+  }
+}
+
+@media (max-width: 1024px) {
+  .app-view-shell {
+    padding: 16px 16px 36px;
+  }
+
+  .app-view-cocina,
+  .app-view-bar,
+  .app-view-desayunos,
+  .app-view-mesas,
+  .app-view-reportes {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  .app-view-mesa.is-kiosk .kiosk-container {
+    height: calc(100vh - var(--shell-topbar));
+  }
+}
+
+@media (max-width: 640px) {
+  .app-view-shell {
+    padding: 12px 10px 32px;
+  }
+
+  .app-view-promociones,
+  .app-view-usuarios,
+  .app-view-configuracion,
+  .app-view-autorizaciones {
+    padding-right: 8px;
+    padding-left: 8px;
+  }
+
+  .app-view-shell [class*="overflow-x-auto"] {
+    -webkit-overflow-scrolling: touch;
+  }
+}

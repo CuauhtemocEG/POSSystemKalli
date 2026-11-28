@@ -76,7 +76,10 @@ switch ($page) {
 }
 
 include 'views/header.php';
+?>
 
+<div class="app-view-shell app-view-<?= htmlspecialchars($page) ?> <?= $isKioskMode ? 'is-kiosk' : '' ?>">
+<?php
 switch ($page) {
     case 'mesas':
         if (hasPermission('mesas', 'ver')) {
@@ -176,8 +179,10 @@ switch ($page) {
         include 'views/mesas.php';
 }
 ?>
+</div>
   <link rel="stylesheet" href="assets/css/professional-operations.css?v=20261128">
   <link rel="stylesheet" href="assets/css/frontend-shell.css?v=20261128">
+  <link rel="stylesheet" href="assets/css/frontend-views.css?v=20261128">
   </main>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
   <script src="js/auth.js"></script>
