@@ -68,11 +68,14 @@ $resource_controller_map = [
     'tables' => 'TableController',
     'products' => 'ProductController',
     'kitchen' => 'KitchenController',
+    'bar' => 'BarController',
+    'breakfast' => 'BreakfastController',
     'printer' => 'PrinterController',
     'promotions' => 'PromotionController',
     'reports' => 'ReportController',
     'users' => 'UserController',
     'settings' => 'SettingsController',
+    'auth' => 'AuthController',
 ];
 
 $controller_class = $resource_controller_map[$resource] ?? null;
