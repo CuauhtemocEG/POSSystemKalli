@@ -50,18 +50,6 @@ try {
     $rolBadge = $esAdministrador
         ? '<span class="app-header-badge"><i class="bi bi-star-fill"></i> Admin</span>'
         : '<span class="app-header-badge"><i class="bi bi-person-fill"></i> Cajero</span>';
-    $pendientesBadge = '<span class="app-header-badge"><i class="bi bi-hourglass-split"></i> <span id="contador-solicitudes">'
-        . count($solicitudes) . '</span>&nbsp;pendientes</span>';
-
-    renderPageHeader([
-        'eyebrow' => 'Seguridad',
-        'icon' => 'bi-shield-check',
-        'title' => 'Panel de autorizaciones',
-        'subtitle' => $esAdministrador
-            ? 'Puedes ver y autorizar solicitudes de cancelación'
-            : 'Ingresa el código PIN suministrado por el administrador',
-        'meta' => $rolBadge . $pendientesBadge
-    ]);
     ?>
 
     <!-- Indicador de actualización en tiempo real -->
@@ -75,7 +63,7 @@ try {
                     <?= $esAdministrador ? 'cada 10 segundos' : 'cada 30 segundos' ?>
                 </span>
             </div>
-            <div class="flex items-center space-x-4 text-slate-400 text-sm">
+            <div class="flex items-center flex-wrap gap-3 text-slate-400 text-sm">
                 <span id="ultima-actualizacion">
                     <i class="bi bi-clock-history mr-1"></i>
                     Cargando...
@@ -84,6 +72,11 @@ try {
                     <i class="bi bi-hourglass-split mr-1"></i>
                     Próxima: --
                 </span>
+                <span class="app-header-badge">
+                    <i class="bi bi-hourglass-split"></i>
+                    <span id="contador-solicitudes"><?= count($solicitudes) ?></span>&nbsp;pendientes
+                </span>
+                <?= $rolBadge ?>
             </div>
         </div>
     </div>

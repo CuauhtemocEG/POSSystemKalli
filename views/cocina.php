@@ -116,18 +116,6 @@
   }
 </style>
 
-<div class="operations-page-header station-header kitchen-header">
-  <div>
-    <span class="operations-eyebrow"><i class="bi bi-fire"></i> Comanderas</span>
-    <h1>Cocina</h1>
-    <p>Órdenes, prioridades, productos pendientes y estado de preparación.</p>
-  </div>
-  <div class="operations-live-status">
-    <span class="live-dot"></span>
-    <span>Actualización automática</span>
-  </div>
-</div>
-
 <!-- Kitchen Status Cards - Compact Version -->
 <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
   <div class="bg-gradient-to-br from-orange-500/10 to-orange-600/5 backdrop-blur-sm rounded-xl border border-orange-500/20 p-4">

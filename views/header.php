@@ -32,6 +32,29 @@ if (!function_exists('renderPageHeader')) {
         <?php
     }
 }
+
+if (!function_exists('renderPageActions')) {
+    /**
+     * Renderiza una barra de acciones ligera alineada a la derecha, sin
+     * título de página (la barra superior ya identifica la sección activa).
+     *
+     * @param array $options actions (HTML), meta (HTML)
+     */
+    function renderPageActions(array $options = []): void {
+        $actions = (string)($options['actions'] ?? '');
+        $meta = (string)($options['meta'] ?? '');
+
+        if ($actions === '' && $meta === '') {
+            return;
+        }
+        ?>
+        <div class="app-page-actions">
+          <?= $meta ?>
+          <?= $actions ?>
+        </div>
+        <?php
+    }
+}
 ?>
 <!DOCTYPE html>
 <html lang="es">

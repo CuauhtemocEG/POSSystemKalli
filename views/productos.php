@@ -44,11 +44,7 @@ $messageType = $_GET['type'] ?? 'success';
 <?php endif; ?>
 
 <?php
-renderPageHeader([
-    'eyebrow' => 'Catálogo',
-    'icon' => 'bi-box-seam',
-    'title' => 'Gestión de productos',
-    'subtitle' => 'Administra precios, categorías y disponibilidad del menú',
+renderPageActions([
     'actions' => $esAdministrador
         ? '<button onclick="openModal()" class="app-header-action"><i class="bi bi-plus-lg"></i><span>Nuevo producto</span></button>'
         : ''

@@ -67,6 +67,16 @@ body.app-shell:not(.kiosk-mode) html {
   white-space: nowrap;
 }
 
+/* Barra de acciones sin título, usada por renderPageActions() */
+.app-page-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  margin: 4px 0 18px;
+}
+
 body.theme-light .app-header-badge {
   background: #eff6ff;
   color: #1d4ed8;
@@ -86,6 +96,14 @@ body.theme-light .app-header-action.secondary {
   .app-header-action {
     flex: 1 1 auto;
     justify-content: center;
+  }
+
+  .app-page-actions {
+    justify-content: stretch;
+  }
+
+  .app-page-actions .app-header-action {
+    flex: 1 1 auto;
   }
 }
 

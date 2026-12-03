@@ -11,11 +11,7 @@ $puedeEliminar = hasPermission('productos', 'eliminar');
 
 <div class="min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 p-6">
     <?php
-    renderPageHeader([
-        'eyebrow' => 'Gestión',
-        'icon' => 'bi-tag-fill',
-        'title' => 'Gestión de promociones',
-        'subtitle' => 'Configura promociones como 2x1, 3x2, descuentos por categoría y más',
+    renderPageActions([
         'actions' => $puedeCrear
             ? '<button onclick="abrirModalCrear()" class="app-header-action"><i class="bi bi-plus-lg"></i><span>Nueva promoción</span></button>'
             : ''

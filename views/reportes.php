@@ -465,14 +465,6 @@ try {
 }
 ?>
 
-<?php
-renderPageHeader([
-    'eyebrow' => 'Analítica',
-    'icon' => 'bi-graph-up',
-    'title' => 'Reportes y estadísticas',
-    'subtitle' => 'Análisis completo del rendimiento del restaurante'
-]);
-?>
 <!-- Filtros y Acciones -->
 <div class="mb-8">
   <div class="bg-dark-700/30 backdrop-blur-xl rounded-2xl border border-dark-600/50 p-6">

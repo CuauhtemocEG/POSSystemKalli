@@ -114,18 +114,6 @@
   }
 </style>
 
-<div class="operations-page-header station-header bar-header">
-  <div>
-    <span class="operations-eyebrow"><i class="bi bi-cup-straw"></i> Comanderas</span>
-    <h1>Bar</h1>
-    <p>Bebidas por mesa, cantidades pendientes y productos preparados.</p>
-  </div>
-  <div class="operations-live-status">
-    <span class="live-dot"></span>
-    <span>Actualización automática</span>
-  </div>
-</div>
-
 <!-- Bar Status Cards - Compact Version -->
 <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
   <div class="bg-gradient-to-br from-sky-500/10 to-blue-600/5 backdrop-blur-sm rounded-xl border border-sky-500/20 p-4">

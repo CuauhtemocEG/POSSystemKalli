@@ -31,15 +31,6 @@ $total = $detalle['total'];
 $ordenCerrada = $orden['estado'] !== 'abierta';
 ?>
 
-<?php
-renderPageHeader([
-    'eyebrow' => 'Órdenes',
-    'icon' => 'bi-receipt',
-    'title' => 'Orden ' . $orden['codigo'],
-    'subtitle' => 'Mesa ' . $orden['mesa_nombre'] . ' · ' . ($ordenCerrada ? 'Orden cerrada' : 'Orden abierta')
-]);
-?>
-
 <!-- Action Bar -->
 <div class="flex flex-col sm:flex-row justify-between items-center gap-4 mb-8 mt-4">
   <a href="index.php?page=ordenes" 

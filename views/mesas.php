@@ -395,18 +395,6 @@ document.addEventListener('DOMContentLoaded', function() {
 <!-- === KIOSK CONTAINER === -->
 <div class="kiosk-mesas-container tables-view">
 
-<div class="operations-page-header tables-page-header">
-  <div>
-    <span class="operations-eyebrow">Servicio en piso</span>
-    <h1>Distribución de mesas</h1>
-    <p>Estado de ocupación, mesero, total activo y acceso al POS.</p>
-  </div>
-  <div class="operations-live-status">
-    <span class="live-dot"></span>
-    <span>Actualización en tiempo real</span>
-  </div>
-</div>
-
 <div class="table-toolbar" role="region" aria-label="Herramientas de mesas">
   <label class="table-search">
     <i class="bi bi-search"></i>

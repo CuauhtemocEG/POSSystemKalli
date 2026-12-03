@@ -180,9 +180,9 @@ switch ($page) {
 }
 ?>
 </div>
-  <link rel="stylesheet" href="assets/css/professional-operations.css?v=20261128">
-  <link rel="stylesheet" href="assets/css/frontend-shell.css?v=20261128">
-  <link rel="stylesheet" href="assets/css/frontend-views.css?v=20261128">
+  <link rel="stylesheet" href="assets/css/professional-operations.css?v=20261203b">
+  <link rel="stylesheet" href="assets/css/frontend-shell.css?v=20261203b">
+  <link rel="stylesheet" href="assets/css/frontend-views.css?v=20261203b">
   </main>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
   <script src="js/auth.js"></script>

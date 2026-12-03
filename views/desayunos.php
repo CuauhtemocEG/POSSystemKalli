@@ -114,18 +114,6 @@
   }
 </style>
 
-<div class="operations-page-header station-header breakfast-header">
-  <div>
-    <span class="operations-eyebrow"><i class="bi bi-sunrise"></i> Comanderas</span>
-    <h1>Desayunos</h1>
-    <p>Pedidos del turno matutino, notas especiales y preparación.</p>
-  </div>
-  <div class="operations-live-status">
-    <span class="live-dot"></span>
-    <span>Actualización automática</span>
-  </div>
-</div>
-
 <!-- Breakfast Status Cards - Compact Version -->
 <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
   <div class="bg-gradient-to-br from-emerald-500/10 to-lime-600/5 backdrop-blur-sm rounded-xl border border-emerald-500/20 p-4">

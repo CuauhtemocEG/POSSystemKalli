@@ -74,16 +74,6 @@ $sesiones_activas = [];
 ?>
 
 <div class="container mx-auto px-4 py-8">
-    <?php
-    renderPageHeader([
-        'eyebrow' => 'Sistema',
-        'icon' => 'bi-gear',
-        'title' => 'Configuración del sistema',
-        'subtitle' => 'Configura los parámetros de funcionamiento del sistema POS',
-        'meta' => '<span class="app-header-badge"><i class="bi bi-box-seam"></i> v' . htmlspecialchars($info_sistema['version']) . '</span>'
-    ]);
-    ?>
-
     <!-- Pestañas de Configuración -->
     <div class="bg-slate-800 rounded-2xl shadow-2xl border border-slate-600 mb-6">
         <div class="flex border-b border-slate-600">
