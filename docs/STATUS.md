@@ -78,25 +78,77 @@ Se ha completado la infraestructura base para la reorganización escalable de PO
 
 **Archivos:** `api/index.php`, `api/v1.php`
 
-## Fases Próximas ⏳
+## Fases En Progreso 🔄
 
-### Fase 2: Controllers Restantes (0%)
+### Fase 2: Controllers Restantes (100%)
 Crear siguiendo el mismo patrón que OrderController y TableController:
 
-- ⏳ **ProductController**
-  - Consolidar: `productos_crud.php`, `buscar_productos.php`, `categorias.php`
-  - Métodos: list(), get(), create(), update(), delete(), search(), getCategories()
-  - Importar/exportar (Excel, CSV)
+- ✅ **ProductController** (100%)
+  - Consolidar: `productos_crud.php`, `buscar_productos.php`, `categorias.php`, `importar_productos.php`
+  - Métodos: list(), get(), create(), update(), delete(), search(), listCategories(), importExcel(), exportCsv()
+  - Importar/exportar (Excel, CSV, templates)
   
-- ⏳ **KitchenController**
-  - Consolidar: `cocina_ajax.php`, `bar_ajax.php`, `desayunos_ajax.php`, `marcar_*.php`
-  - Métodos: getKitchenOrders(), markReady(), markCancelled(), getBarOrders(), getBreakfastOrders()
-  - Cocina, Bar, Desayunos como subcategorías
+- ✅ **KitchenController** (100%)
+  - Consolidar: `cocina_ajax.php`, `marcar_preparado.php`, `marcar_todo_listo.php`
+  - Métodos: list(), markPrepared(), markReady(), search(), getStats()
+  - Estados: pendiente, preparado, lista_para_servir
   
-- ⏳ **PrinterController**
-  - Consolidar: `impresion_*.php`, `imprimir_*.php`
-  - Métodos: printOrder(), printKitchen(), getConfig(), setConfig(), testConnection()
-  - Detectar impresoras disponibles
+- ✅ **BarController** (100%)
+  - Consolidar: `bar_ajax.php`
+  - Métodos: list(), markPrepared(), markReady()
+  
+- ✅ **BreakfastController** (100%)
+  - Consolidar: `desayunos_ajax.php`
+  - Métodos: list(), markPrepared(), markReady()
+  
+- ✅ **PrinterController** (100%)
+  - Consolidar: `impresion_*.php`
+  - Métodos: list(), get(), create(), update(), delete(), printDocument()
+  
+- ✅ **PromotionController** (100%)
+  - Consolidar: `promociones_*.php`
+  - Métodos: list(), get(), create(), update(), delete()
+  
+- ✅ **ReportController** (100%)
+  - Consolidar: `reportes_*.php`, `estadisticas_*.php`
+  - Métodos: list(), getSalesByDate(), getSalesByProduct(), getSalesByWaiter(), getDailyStats(), exportReport()
+  
+- ✅ **UserController** (100%)
+  - Consolidar: `usuarios_crud.php`, `usuarios_*.php`
+  - Métodos: list(), get(), create(), update(), delete()
+  
+- ✅ **SettingsController** (100%)
+  - Consolidar: `configuracion.php`, `ajustes_*.php`
+  - Métodos: list(), get(), update(), getRestaurantInfo(), getTableConfig()
+  
+- ✅ **AuthController** (100%)
+  - Nuevas funcionalidades
+  - Métodos: login(), logout(), validateToken(), changePassword(), getPermissions()
+
+**Archivos:** `src/Controllers/*.php` (11 controllers completados)
+
+### Fase 3: Models Layer (100%)
+- ✅ **Order Model** - Clase Order con métodos find(), getItems(), calculateTotal(), save()
+- ✅ **Table Model** - Clase Table con métodos find(), getCurrentOrder(), isAvailable(), save()
+- ✅ **Product Model** - Clase Product con métodos find(), getCategory(), isActive(), save()
+- ✅ **User Model** - Clase User con métodos find(), findByEmail(), verifyPassword(), getPermissions()
+
+**Archivos:** `src/Models/Order.php`, `src/Models/Table.php`, `src/Models/Product.php`, `src/Models/User.php`
+
+### Fase 4: Services Layer (50%)
+- ✅ **OrderService** - Lógica de negocio: createOrder(), addProductToOrder(), removeProductFromOrder(), closeOrder(), cancelOrder()
+- ✅ **TableService** - Lógica de mesas: getAllTables(), getAvailableTables(), getOccupiedTables(), switchTableForOrder(), freeTable()
+- ✅ **ProductService** - Lógica de productos: getProductsByCategory(), search(), getCategories(), getTopSellingProducts()
+- ⏳ **PrintService** - Lógica de impresión (pendiente)
+- ⏳ **ReportService** - Lógica de reportes (pendiente)
+- ⏳ **AuthService** - Lógica de autenticación (pendiente)
+
+**Archivos:** `src/Services/OrderService.php`, `src/Services/TableService.php`, `src/Services/ProductService.php`
+
+### Fase 5: Legacy File Migration (Ready)
+- ✅ Crear script `scripts/migrate_legacy_files.sh`
+- ✅ Crear directorio `/deprecated/` para archivos legacy
+- ⏳ Ejecutar migration (después de testing)
   
 - ⏳ **PromotionController**
   - Consolidar: `actualizar_descuento_*.php`
