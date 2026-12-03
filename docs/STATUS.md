@@ -80,7 +80,36 @@ Se ha completado la infraestructura base para la reorganización escalable de PO
 
 ## Fases En Progreso 🔄
 
-### Fase 2: Controllers Restantes (100%)
+### Fase 2a: Helpers y Services (100%) ✅
+- ✅ **5 Helpers Creados** (~1,200 líneas):
+  - ResponseHelper.php: 8 métodos para respuestas JSON consistentes
+  - ValidationHelper.php: 20+ métodos para validación centralizada
+  - DateHelper.php: 15+ métodos para manejo de fechas y períodos
+  - StringHelper.php: 20+ métodos para transformación y sanitización
+  - AuthHelper.php: 10 métodos para JWT, contraseñas y permisos
+
+- ✅ **4 Services Creados** (~1,270 líneas):
+  - ImportService.php: Importación de CSV, mapeo de columnas, validaciones
+  - CalculationService.php: Cálculos de órdenes, promociones, impuestos, cambio, cierre de caja
+  - ReportService.php: 10 métodos para reportes por período, comparativas, análisis
+  - PrinterService.php: 15+ métodos para impresoras térmicas, comandas, recibos, reportes de cierre
+
+**Archivos:** `src/Helpers/*.php` (5), `src/Services/*.php` (4), `docs/HELPERS_Y_SERVICES.md`
+
+### Fase 2b: Integración en Controllers (0%) ⏳
+- ⏳ Integrar Helpers y Services en 11 Controllers
+- ⏳ Reemplazar lógica duplicada con llamadas a Services
+- ⏳ Implementar validaciones con ValidationHelper
+- ⏳ Implementar respuestas con ResponseHelper
+- ⏳ Plan detallado: `docs/PLAN_ETAPA2b_Y_2c.md`
+
+### Fase 2c: Testing Completo (0%) ⏳
+- ⏳ Unit tests para 5 Helpers
+- ⏳ Integration tests para 4 Services
+- ⏳ E2E tests para flujos completos
+- ⏳ Archivo: `tests/test_etapa2_completa.php`
+
+### Fase 2d: Controllers Restantes (100%)
 Crear siguiendo el mismo patrón que OrderController y TableController:
 
 - ✅ **ProductController** (100%)
