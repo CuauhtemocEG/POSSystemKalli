@@ -38,6 +38,16 @@ Guía completa de la reorganización del proyecto POSSystemKalli.
    - **Tiempo de lectura:** 3-5 minutos
    - **Mejor para:** Referencias rápidas durante desarrollo
 
+4. **[ACCESO_VISTAS_v2.md](ACCESO_VISTAS_v2.md)** ⭐ (9.9 KB)
+   - Guía para acceder a las nuevas vistas mejoradas
+   - URLs directas para Reportes, Órdenes y Detalle
+   - Pantallas y funcionalidades de cada vista
+   - Parámetros y filtros disponibles
+   - Permisos requeridos por rol
+   - Testing y troubleshooting
+   - **Tiempo de lectura:** 10-15 minutos
+   - **Mejor para:** Usar las nuevas vistas en el sistema
+
 ---
 
 ### 📚 Para Entender el Proyecto
@@ -97,7 +107,8 @@ Guía completa de la reorganización del proyecto POSSystemKalli.
 1. README.md                      → Entender el proyecto
 2. PRIMEROS_PASOS.md             → Configurar entorno local
 3. REFERENCIA_RAPIDA.md          → Referencia rápida cuando necesites
-4. CONTROLLERS.md                → Cuando busques un controller específico
+4. ACCESO_VISTAS_v2.md           → Usar las nuevas vistas mejoradas
+5. CONTROLLERS.md                → Cuando busques un controller específico
 ```
 
 ### Para Revisar la Reorganización:
@@ -123,6 +134,10 @@ Guía completa de la reorganización del proyecto POSSystemKalli.
 | Instalación del proyecto | README.md | Installation |
 | Crear archivo .env | PRIMEROS_PASOS.md | Paso 1 |
 | Configurar base de datos | PRIMEROS_PASOS.md | Paso 4 |
+| Acceso a vistas mejoradas | ACCESO_VISTAS_v2.md | URLs y Funcionalidades |
+| Reportes detallados | ACCESO_VISTAS_v2.md | Reportes (reportes_v2) |
+| Gestión de órdenes | ACCESO_VISTAS_v2.md | Órdenes (ordenes_v2) |
+| Detalle de orden | ACCESO_VISTAS_v2.md | Detalle (orden_detalle_v2) |
 | Encontrar un controller | CONTROLLERS.md | Tabla principal |
 | Error de conexión a BD | REFERENCIA_RAPIDA.md | Errores Comunes |
 | Permisos de directorios | PRIMEROS_PASOS.md | Paso 5 |
@@ -139,11 +154,12 @@ Guía completa de la reorganización del proyecto POSSystemKalli.
 | README.md | 4.7 KB | ~140 | 5-10 min |
 | PRIMEROS_PASOS.md | 6.3 KB | ~190 | 10-15 min |
 | REFERENCIA_RAPIDA.md | 3.4 KB | ~110 | 3-5 min |
+| ACCESO_VISTAS_v2.md | 9.9 KB | ~295 | 10-15 min |
 | REORGANIZACION.md | 5.9 KB | ~180 | 10-15 min |
 | RESUMEN_REORGANIZACION.md | 9.1 KB | ~270 | 15-20 min |
 | CONTROLLERS.md | 7.4 KB | ~220 | 15-20 min |
 | MIGRACION.md | 7.0 KB | ~210 | 20-30 min |
-| **TOTAL** | **43.8 KB** | **~1320** | **~90 min** |
+| **TOTAL** | **53.7 KB** | **~1615** | **~100 min** |
 
 ---
 
@@ -172,6 +188,7 @@ Documentación Esencial:
   [ ] README.md
   [ ] PRIMEROS_PASOS.md
   [ ] REFERENCIA_RAPIDA.md
+  [ ] ACCESO_VISTAS_v2.md
 
 Documentación de Referencia:
   [ ] REORGANIZACION.md
@@ -188,6 +205,7 @@ Documentación Avanzada:
 
 ### Si necesitas:
 - **Configurar entorno local** → `PRIMEROS_PASOS.md`
+- **Usar las vistas mejoradas** → `ACCESO_VISTAS_v2.md`
 - **Entender estructura** → `REORGANIZACION.md` o `RESUMEN_REORGANIZACION.md`
 - **Encontrar un controller** → `CONTROLLERS.md`
 - **Solucionar error** → `REFERENCIA_RAPIDA.md` → `PRIMEROS_PASOS.md` → `storage/logs/`
