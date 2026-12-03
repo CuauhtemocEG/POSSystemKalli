@@ -158,6 +158,27 @@ switch ($page) {
             include 'views/error-403.php';
         }
         break;
+    case 'reportes_v2':
+        if (hasPermission('reportes', 'ver')) {
+            include 'views/reportes_v2.php';
+        } else {
+            include 'views/error-403.php';
+        }
+        break;
+    case 'ordenes_v2':
+        if (hasPermission('ordenes', 'ver')) {
+            include 'views/ordenes_v2.php';
+        } else {
+            include 'views/error-403.php';
+        }
+        break;
+    case 'orden_detalle_v2':
+        if (hasPermission('ordenes', 'ver')) {
+            include 'views/orden_detalle_v2.php';
+        } else {
+            include 'views/error-403.php';
+        }
+        break;
     case 'configuracion':
         if (hasPermission('configuracion', 'ver')) {
             include 'views/configuracion.php';
