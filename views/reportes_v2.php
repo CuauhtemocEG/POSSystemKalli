@@ -11,7 +11,7 @@
 
 // Verificar que PDO está disponible
 if (!isset($pdo)) {
-    die('PDO no está configurado');
+    die('❌ PDO no está configurado. Verifica config/conexion.php');
 }
 
 // Incluir servicios
@@ -34,17 +34,27 @@ if (!in_array($period, $validPeriods)) {
 }
 
 // Instanciar servicios
-$reportService = new ReportService($pdo);
-$calculationService = new CalculationService(0.16);
-$dateHelper = new DateHelper();
+try {
+    $reportService = new ReportService($pdo);
+    $calculationService = new CalculationService(0.16);
+    $dateHelper = new DateHelper();
 
-// Obtener datos
-$salesReport = $reportService->getSalesReport($period);
-$topProducts = $reportService->getTopProducts($period, 10);
-$paymentMethods = $reportService->getPaymentMethodReport($period);
-$categories = $reportService->getCategoryReport($period);
-$tablePerformance = $reportService->getTablePerformanceReport($period);
-$comparison = $reportService->getComparisonReport($period === 'today' ? 'this_week' : $period);
+    // Obtener datos
+    $salesReport = $reportService->getSalesReport($period);
+    $topProducts = $reportService->getTopProducts($period, 10);
+    $paymentMethods = $reportService->getPaymentMethodReport($period);
+    $categories = $reportService->getCategoryReport($period);
+    $tablePerformance = $reportService->getTablePerformanceReport($period);
+    $comparison = $reportService->getComparisonReport($period === 'today' ? 'this_week' : $period);
+} catch (Exception $e) {
+    echo '<div class="alert alert-danger mt-4" role="alert">';
+    echo '<h4 class="alert-heading">❌ Error al cargar reportes</h4>';
+    echo '<p>' . htmlspecialchars($e->getMessage()) . '</p>';
+    echo '<hr>';
+    echo '<small>Detalles: Verifica que la base de datos tenga datos y que los Services estén configurados correctamente.</small>';
+    echo '</div>';
+    exit;
+}
 
 // Mapeo de períodos a nombres en español
 $periodNames = [

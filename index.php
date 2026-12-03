@@ -160,14 +160,14 @@ switch ($page) {
         break;
     case 'reportes_v2':
         if (hasPermission('reportes', 'ver')) {
-            include 'views/reportes_v2.php';
+            include 'views/reportes_simple.php';
         } else {
             include 'views/error-403.php';
         }
         break;
     case 'ordenes_v2':
         if (hasPermission('ordenes', 'ver')) {
-            include 'views/ordenes_v2.php';
+            include 'views/ordenes_simple.php';
         } else {
             include 'views/error-403.php';
         }

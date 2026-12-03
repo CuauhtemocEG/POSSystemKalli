@@ -11,7 +11,7 @@
 
 // Verificar que PDO está disponible
 if (!isset($pdo)) {
-    die('PDO no está configurado');
+    die('❌ PDO no está configurado. Verifica config/conexion.php');
 }
 
 // Incluir servicios
@@ -39,8 +39,16 @@ $per_page = 20;
 $offset = ($page - 1) * $per_page;
 
 // Instanciar servicios
-$orderService = new OrderService($pdo);
-$calculationService = new CalculationService(0.16);
+try {
+    $orderService = new OrderService($pdo);
+    $calculationService = new CalculationService(0.16);
+} catch (Exception $e) {
+    echo '<div class="alert alert-danger mt-4" role="alert">';
+    echo '<h4 class="alert-heading">❌ Error al cargar OrderService</h4>';
+    echo '<p>' . htmlspecialchars($e->getMessage()) . '</p>';
+    echo '</div>';
+    exit;
+}
 
 // Mapeo de estados a colores
 $stateColors = [
@@ -58,26 +66,34 @@ $stateNames = [
 ];
 
 // Obtener órdenes
-$sql = "
-    SELECT 
-        o.id, o.codigo, o.mesa_id, m.nombre as mesa_nombre,
-        o.estado, o.total, o.numero_personas,
-        COUNT(od.id) as items_count,
-        o.created_at,
-        u.nombre as usuario_nombre
-    FROM ordenes o
-    LEFT JOIN mesas m ON o.mesa_id = m.id
-    LEFT JOIN orden_detalles od ON o.id = od.orden_id
-    LEFT JOIN usuarios u ON o.usuario_id = u.id
-    WHERE o.estado = ?
-    GROUP BY o.id
-    ORDER BY o.created_at DESC
-    LIMIT ? OFFSET ?
-";
+try {
+    $sql = "
+        SELECT 
+            o.id, o.codigo, o.mesa_id, m.nombre as mesa_nombre,
+            o.estado, o.total, o.numero_personas,
+            COUNT(od.id) as items_count,
+            o.created_at,
+            u.nombre as usuario_nombre
+        FROM ordenes o
+        LEFT JOIN mesas m ON o.mesa_id = m.id
+        LEFT JOIN orden_detalles od ON o.id = od.orden_id
+        LEFT JOIN usuarios u ON o.usuario_id = u.id
+        WHERE o.estado = ?
+        GROUP BY o.id
+        ORDER BY o.created_at DESC
+        LIMIT ? OFFSET ?
+    ";
 
-$stmt = $pdo->prepare($sql);
-$stmt->execute([$estado, $per_page, $offset]);
-$ordenes = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute([$estado, $per_page, $offset]);
+    $ordenes = $stmt->fetchAll(PDO::FETCH_ASSOC);
+} catch (Exception $e) {
+    echo '<div class="alert alert-danger mt-4" role="alert">';
+    echo '<h4 class="alert-heading">❌ Error al cargar órdenes</h4>';
+    echo '<p>' . htmlspecialchars($e->getMessage()) . '</p>';
+    echo '</div>';
+    exit;
+}
 
 // Total de órdenes para paginación
 $countSql = "SELECT COUNT(*) FROM ordenes WHERE estado = ?";
