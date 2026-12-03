@@ -465,20 +465,14 @@ try {
 }
 ?>
 
-<!-- Header de Página -->
-<div class="mb-8 mt-8">
-  <div class="bg-dark-700/30 backdrop-blur-xl rounded-2xl border border-dark-600/50 p-6">
-    <div class="flex items-center gap-4">
-      <div class="w-12 h-12 bg-gradient-to-br from-blue-500 to-purple-600 rounded-xl flex items-center justify-center">
-        <i class="bi bi-graph-up text-2xl text-white"></i>
-      </div>
-      <div>
-        <h1 class="text-2xl font-semibold text-white">Reportes y Estadísticas</h1>
-        <p class="text-gray-400 text-sm">Análisis completo del rendimiento del restaurante</p>
-      </div>
-    </div>
-  </div>
-</div>
+<?php
+renderPageHeader([
+    'eyebrow' => 'Analítica',
+    'icon' => 'bi-graph-up',
+    'title' => 'Reportes y estadísticas',
+    'subtitle' => 'Análisis completo del rendimiento del restaurante'
+]);
+?>
 <!-- Filtros y Acciones -->
 <div class="mb-8">
   <div class="bg-dark-700/30 backdrop-blur-xl rounded-2xl border border-dark-600/50 p-6">

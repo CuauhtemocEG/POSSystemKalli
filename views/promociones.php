@@ -10,24 +10,17 @@ $puedeEliminar = hasPermission('productos', 'eliminar');
 ?>
 
 <div class="min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 p-6">
-    <!-- Header -->
-    <div class="mb-8">
-        <div class="flex flex-col md:flex-row md:items-center md:justify-between">
-            <div>
-                <h1 class="text-3xl font-bold text-white mb-2">
-                    <i class="bi bi-tag-fill text-yellow-400 mr-2"></i>
-                    Gestión de Promociones
-                </h1>
-                <p class="text-gray-400">Configura promociones como 2x1, 3x2, descuentos por categoría y más</p>
-            </div>
-            <?php if ($puedeCrear): ?>
-            <button onclick="abrirModalCrear()" class="mt-4 md:mt-0 bg-gradient-to-r from-yellow-500 to-yellow-600 hover:from-yellow-600 hover:to-yellow-700 text-white px-6 py-3 rounded-lg font-semibold shadow-lg hover:shadow-xl transition-all duration-300 flex items-center gap-2">
-                <i class="bi bi-plus-lg"></i>
-                Nueva Promoción
-            </button>
-            <?php endif; ?>
-        </div>
-    </div>
+    <?php
+    renderPageHeader([
+        'eyebrow' => 'Gestión',
+        'icon' => 'bi-tag-fill',
+        'title' => 'Gestión de promociones',
+        'subtitle' => 'Configura promociones como 2x1, 3x2, descuentos por categoría y más',
+        'actions' => $puedeCrear
+            ? '<button onclick="abrirModalCrear()" class="app-header-action"><i class="bi bi-plus-lg"></i><span>Nueva promoción</span></button>'
+            : ''
+    ]);
+    ?>
 
     <!-- Filtros -->
     <div class="bg-gray-800/50 backdrop-blur-sm rounded-xl p-6 mb-6 shadow-xl border border-gray-700">

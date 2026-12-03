@@ -608,6 +608,16 @@ document.addEventListener('DOMContentLoaded', function() {
             <i class="bi bi-receipt text-lg"></i>
             Térmica
           </button>
+
+          <?php if (hasPermission('mesas', 'editar')): ?>
+          <button type="button"
+            onclick="event.stopPropagation(); event.preventDefault(); abrirCambiarMesa(<?= (int)$mesa['id'] ?>, '<?= htmlspecialchars(addslashes($mesa['nombre']), ENT_QUOTES) ?>')"
+            class="kiosk-touch-button w-full mesa-switch-btn"
+            style="background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); <?= $mesa['orden_abierta'] > 0 ? '' : 'display:none;' ?>">
+            <i class="bi bi-arrow-left-right text-lg"></i>
+            Cambiar mesa
+          </button>
+          <?php endif; ?>
         </div>
       </div>
     </div>
@@ -626,7 +636,188 @@ document.addEventListener('DOMContentLoaded', function() {
   </div>
 </div>
 
+<?php if (hasPermission('mesas', 'editar')): ?>
+<!-- Modal: Cambiar Mesa -->
+<div id="cambiarMesaModal" class="hidden fixed inset-0 z-[70] bg-black/70 backdrop-blur-sm overflow-y-auto">
+  <div class="min-h-screen flex items-center justify-center p-4">
+    <div class="switch-table-modal w-full max-w-lg">
+      <div class="switch-table-modal-header">
+        <div>
+          <p class="switch-table-eyebrow">Cambiar mesa</p>
+          <h3 class="switch-table-title">Mover orden de <span id="switchTableOrigenNombre">—</span></h3>
+        </div>
+        <button type="button" onclick="cerrarCambiarMesa()" class="switch-table-close" aria-label="Cerrar">
+          <i class="bi bi-x-lg"></i>
+        </button>
+      </div>
 
+      <div class="switch-table-body">
+        <label class="table-search switch-table-search">
+          <i class="bi bi-search"></i>
+          <input type="search" id="switchTableSearch" placeholder="Buscar mesa disponible..." autocomplete="off">
+        </label>
+
+        <div id="switchTableList" class="switch-table-list"></div>
+
+        <p id="switchTableEmpty" class="switch-table-empty hidden">
+          <i class="bi bi-info-circle"></i>
+          No hay mesas disponibles en este momento.
+        </p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let mesaOrigenCambio = null;
+
+function obtenerMesasDisponiblesDOM() {
+    const cards = document.querySelectorAll('.kiosk-mesa-card[data-mesa-id]');
+    const disponibles = [];
+    cards.forEach(card => {
+        const id = parseInt(card.dataset.mesaId, 10);
+        const ocupada = (parseInt(card.dataset.ordenAbierta, 10) || 0) > 0;
+        if (!ocupada && mesaOrigenCambio && id !== mesaOrigenCambio.id) {
+            disponibles.push({ id, nombre: card.dataset.mesaNombre || ('Mesa ' + id) });
+        }
+    });
+    return disponibles.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));
+}
+
+function renderSwitchTableList(filtro = '') {
+    const list = document.getElementById('switchTableList');
+    const empty = document.getElementById('switchTableEmpty');
+    if (!list || !empty) return;
+
+    const disponibles = obtenerMesasDisponiblesDOM().filter(mesa =>
+        !filtro || mesa.nombre.toLowerCase().includes(filtro.toLowerCase())
+    );
+
+    if (disponibles.length === 0) {
+        list.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+    }
+
+    empty.classList.add('hidden');
+    list.innerHTML = disponibles.map(mesa => `
+        <button type="button" class="switch-table-option" onclick="confirmarCambioMesa(${mesa.id}, '${mesa.nombre.replace(/'/g, "\\'")}')">
+            <span class="switch-table-option-icon"><i class="bi bi-grid-3x3"></i></span>
+            <span class="switch-table-option-name">${mesa.nombre}</span>
+            <i class="bi bi-arrow-right switch-table-option-arrow"></i>
+        </button>
+    `).join('');
+}
+
+function abrirCambiarMesa(mesaId, mesaNombre) {
+    mesaOrigenCambio = { id: mesaId, nombre: mesaNombre };
+    const modal = document.getElementById('cambiarMesaModal');
+    const nombreSpan = document.getElementById('switchTableOrigenNombre');
+    const searchInput = document.getElementById('switchTableSearch');
+    if (nombreSpan) nombreSpan.textContent = mesaNombre;
+    if (searchInput) searchInput.value = '';
+    renderSwitchTableList();
+    if (modal) {
+        modal.classList.remove('hidden');
+        document.body.classList.add('menu-open');
+    }
+}
+
+function cerrarCambiarMesa() {
+    const modal = document.getElementById('cambiarMesaModal');
+    if (modal) modal.classList.add('hidden');
+    document.body.classList.remove('menu-open');
+    mesaOrigenCambio = null;
+}
+
+function confirmarCambioMesa(destinoId, destinoNombre) {
+    if (!mesaOrigenCambio) return;
+    const origen = mesaOrigenCambio;
+
+    Swal.fire({
+        title: '¿Cambiar de mesa?',
+        html: `Se moverá la orden de <strong>${origen.nombre}</strong> a <strong>${destinoNombre}</strong>.`,
+        icon: 'question',
+        showCancelButton: true,
+        confirmButtonText: 'Sí, cambiar',
+        cancelButtonText: 'Cancelar',
+        background: '#1f2937',
+        color: '#ffffff'
+    }).then(result => {
+        if (!result.isConfirmed) return;
+
+        Swal.fire({
+            title: 'Cambiando de mesa...',
+            allowOutsideClick: false,
+            allowEscapeKey: false,
+            showConfirmButton: false,
+            background: '#1f2937',
+            color: '#ffffff',
+            didOpen: () => Swal.showLoading()
+        });
+
+        fetch('controllers/cambiar_mesa.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: `mesa_origen_id=${origen.id}&mesa_destino_id=${destinoId}`
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                cerrarCambiarMesa();
+                Swal.fire({
+                    icon: 'success',
+                    title: 'Mesa actualizada',
+                    text: data.message || `Orden movida a ${destinoNombre}`,
+                    timer: 2000,
+                    showConfirmButton: false,
+                    background: '#1f2937',
+                    color: '#ffffff'
+                });
+                if (typeof window.actualizarEstadoMesas === 'function') {
+                    window.actualizarEstadoMesas();
+                }
+            } else {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'No se pudo cambiar de mesa',
+                    text: data.error || 'Intenta nuevamente',
+                    background: '#1f2937',
+                    color: '#ffffff'
+                });
+            }
+        })
+        .catch(() => {
+            Swal.fire({
+                icon: 'error',
+                title: 'Error de conexión',
+                text: 'No se pudo conectar con el servidor',
+                background: '#1f2937',
+                color: '#ffffff'
+            });
+        });
+    });
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    document.getElementById('switchTableSearch')?.addEventListener('input', function() {
+        renderSwitchTableList(this.value.trim());
+    });
+
+    document.getElementById('cambiarMesaModal')?.addEventListener('click', function(event) {
+        if (event.target === this) cerrarCambiarMesa();
+    });
+
+    document.addEventListener('keydown', function(event) {
+        if (event.key === 'Escape') cerrarCambiarMesa();
+    });
+});
+
+window.abrirCambiarMesa = abrirCambiarMesa;
+window.cerrarCambiarMesa = cerrarCambiarMesa;
+window.confirmarCambioMesa = confirmarCambioMesa;
+</script>
+<?php endif; ?>
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
@@ -901,6 +1092,20 @@ document.addEventListener('DOMContentLoaded', function() {
             if (mostrar) {
                 thermalBtn.setAttribute('onclick', `event.stopPropagation(); event.preventDefault(); imprimirTicketTermico(${mesaData.orden_id})`);
             }
+        }
+
+        const switchBtn = card.querySelector('.mesa-switch-btn');
+        if (switchBtn) {
+            switchBtn.style.display = ocupada ? '' : 'none';
+            if (ocupada) {
+                const nombreJs = String(mesaData.nombre || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                switchBtn.setAttribute('onclick', `event.stopPropagation(); event.preventDefault(); abrirCambiarMesa(${mesaData.id}, '${nombreJs}')`);
+            }
+        }
+
+        const deleteBtn = card.querySelector('.mesa-delete-btn');
+        if (deleteBtn) {
+            deleteBtn.style.display = ocupada ? 'none' : '';
         }
     }
 

@@ -43,28 +43,17 @@ $messageType = $_GET['type'] ?? 'success';
 </script>
 <?php endif; ?>
 
-<!-- Header de Página -->
-<div class="mb-8 mt-8">
-    <div class="bg-dark-700/30 backdrop-blur-xl rounded-2xl border border-dark-600/50 p-6 shadow-xl">
-        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-            <div class="flex items-center gap-4">
-                <div class="w-12 h-12 bg-gradient-to-br from-blue-500 to-purple-600 rounded-xl flex items-center justify-center">
-                    <i class="bi bi-box-seam text-2xl text-white"></i>
-                </div>
-                <div>
-                    <h1 class="text-2xl font-semibold text-white">Gestión de Productos</h1>
-                    <p class="text-gray-400 text-sm">Administra tu catálogo de productos</p>
-                </div>
-            </div>
-            <?php if ($esAdministrador): ?>
-            <button onclick="openModal()" class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-xl transition-colors font-semibold flex items-center justify-center gap-2 whitespace-nowrap">
-                <i class="bi bi-plus-lg"></i>
-                <span>Nuevo Producto</span>
-            </button>
-            <?php endif; ?>
-        </div>
-    </div>
-</div>
+<?php
+renderPageHeader([
+    'eyebrow' => 'Catálogo',
+    'icon' => 'bi-box-seam',
+    'title' => 'Gestión de productos',
+    'subtitle' => 'Administra precios, categorías y disponibilidad del menú',
+    'actions' => $esAdministrador
+        ? '<button onclick="openModal()" class="app-header-action"><i class="bi bi-plus-lg"></i><span>Nuevo producto</span></button>'
+        : ''
+]);
+?>
 
     <?php if (!$esAdministrador): ?>
     <!-- Sin permisos -->

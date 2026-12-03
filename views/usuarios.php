@@ -16,57 +16,65 @@ $roles = $pdo->query("SELECT * FROM roles ORDER BY nombre")->fetchAll(PDO::FETCH
 ?>
 
 <div class="max-w-6xl mx-auto py-6 px-4">
-    <div class="flex justify-between items-center mb-6">
-        <h2 class="text-3xl font-bold text-gray-800 dark:text-white">
-            <i class="bi bi-people mr-2"></i>Gestión de Usuarios
-        </h2>
-        <button onclick="showCreateUserModal()" 
-                class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg">
-            <i class="bi bi-person-plus mr-2"></i>Nuevo Usuario
-        </button>
-    </div>
+    <?php
+    renderPageHeader([
+        'eyebrow' => 'Gestión',
+        'icon' => 'bi-people',
+        'title' => 'Gestión de usuarios',
+        'subtitle' => 'Administra cuentas, roles y permisos del equipo',
+        'actions' => '<button onclick="showCreateUserModal()" class="app-header-action"><i class="bi bi-person-plus"></i><span>Nuevo usuario</span></button>'
+    ]);
+    ?>
 
     <!-- Estadísticas -->
-    <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
-        <div class="bg-blue-100 p-4 rounded-lg">
-            <div class="flex items-center">
-                <i class="bi bi-people text-blue-600 text-2xl mr-3"></i>
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+        <div class="bg-gradient-to-br from-blue-500/10 to-blue-600/5 backdrop-blur-sm rounded-xl border border-blue-500/20 p-4">
+            <div class="flex items-center justify-between">
                 <div>
-                    <p class="text-sm text-blue-600">Total Usuarios</p>
-                    <p class="text-xl font-bold text-blue-800"><?= count($usuarios) ?></p>
+                    <p class="text-blue-400 text-xs font-medium mb-1">Total usuarios</p>
+                    <h3 class="text-2xl font-bold text-white"><?= count($usuarios) ?></h3>
+                </div>
+                <div class="w-10 h-10 bg-blue-500/20 rounded-lg flex items-center justify-center">
+                    <i class="bi bi-people text-blue-400"></i>
                 </div>
             </div>
         </div>
-        <div class="bg-green-100 p-4 rounded-lg">
-            <div class="flex items-center">
-                <i class="bi bi-check-circle text-green-600 text-2xl mr-3"></i>
+        <div class="bg-gradient-to-br from-green-500/10 to-green-600/5 backdrop-blur-sm rounded-xl border border-green-500/20 p-4">
+            <div class="flex items-center justify-between">
                 <div>
-                    <p class="text-sm text-green-600">Activos</p>
-                    <p class="text-xl font-bold text-green-800">
+                    <p class="text-green-400 text-xs font-medium mb-1">Activos</p>
+                    <h3 class="text-2xl font-bold text-white">
                         <?= count(array_filter($usuarios, fn($u) => $u['activo'])) ?>
-                    </p>
+                    </h3>
+                </div>
+                <div class="w-10 h-10 bg-green-500/20 rounded-lg flex items-center justify-center">
+                    <i class="bi bi-check-circle text-green-400"></i>
                 </div>
             </div>
         </div>
-        <div class="bg-yellow-100 p-4 rounded-lg">
-            <div class="flex items-center">
-                <i class="bi bi-person-badge text-yellow-600 text-2xl mr-3"></i>
+        <div class="bg-gradient-to-br from-yellow-500/10 to-yellow-600/5 backdrop-blur-sm rounded-xl border border-yellow-500/20 p-4">
+            <div class="flex items-center justify-between">
                 <div>
-                    <p class="text-sm text-yellow-600">Meseros</p>
-                    <p class="text-xl font-bold text-yellow-800">
+                    <p class="text-yellow-400 text-xs font-medium mb-1">Meseros</p>
+                    <h3 class="text-2xl font-bold text-white">
                         <?= count(array_filter($usuarios, fn($u) => $u['rol_nombre'] === 'mesero')) ?>
-                    </p>
+                    </h3>
+                </div>
+                <div class="w-10 h-10 bg-yellow-500/20 rounded-lg flex items-center justify-center">
+                    <i class="bi bi-person-badge text-yellow-400"></i>
                 </div>
             </div>
         </div>
-        <div class="bg-purple-100 p-4 rounded-lg">
-            <div class="flex items-center">
-                <i class="bi bi-shield-check text-purple-600 text-2xl mr-3"></i>
+        <div class="bg-gradient-to-br from-purple-500/10 to-purple-600/5 backdrop-blur-sm rounded-xl border border-purple-500/20 p-4">
+            <div class="flex items-center justify-between">
                 <div>
-                    <p class="text-sm text-purple-600">Administradores</p>
-                    <p class="text-xl font-bold text-purple-800">
+                    <p class="text-purple-400 text-xs font-medium mb-1">Administradores</p>
+                    <h3 class="text-2xl font-bold text-white">
                         <?= count(array_filter($usuarios, fn($u) => $u['rol_nombre'] === 'administrador')) ?>
-                    </p>
+                    </h3>
+                </div>
+                <div class="w-10 h-10 bg-purple-500/20 rounded-lg flex items-center justify-center">
+                    <i class="bi bi-shield-check text-purple-400"></i>
                 </div>
             </div>
         </div>

@@ -45,45 +45,24 @@ try {
 
 <!-- Container con margen ajustado al header -->
 <div class="container mx-auto px-4 py-6 max-w-7xl">
-    
-    <!-- Header simplificado -->
-    <div class="bg-gradient-to-r from-slate-800 to-slate-700 rounded-2xl shadow-xl p-6 mb-6 border border-slate-600">
-        <div class="flex items-center justify-between flex-wrap gap-4">
-            <div class="flex items-center space-x-4">
-                <div class="bg-red-600/20 backdrop-blur-md p-3 rounded-xl">
-                    <i class="bi bi-shield-check text-red-400 text-3xl"></i>
-                </div>
-                <div>
-                    <h1 class="text-2xl font-bold text-white flex items-center gap-2">
-                        Panel de Autorizaciones
-                        <?php if ($esAdministrador): ?>
-                        <span class="text-xs bg-yellow-500 text-black px-2 py-1 rounded-full font-semibold">
-                            <i class="bi bi-star-fill"></i> ADMIN
-                        </span>
-                        <?php else: ?>
-                        <span class="text-xs bg-blue-500 text-white px-2 py-1 rounded-full font-semibold">
-                            <i class="bi bi-person-fill"></i> CAJERO
-                        </span>
-                        <?php endif; ?>
-                    </h1>
-                    <p class="text-slate-300 text-sm mt-1">
-                        <i class="bi bi-info-circle"></i> 
-                        <?php if ($esAdministrador): ?>
-                            Puedes ver y autorizar solicitudes de cancelación
-                        <?php else: ?>
-                            Ingresa el código PIN suministrado por el administrador
-                        <?php endif; ?>
-                    </p>
-                </div>
-            </div>
-            <div class="bg-slate-700/50 backdrop-blur-md px-5 py-3 rounded-xl">
-                <div class="text-center">
-                    <div class="text-3xl font-bold text-white" id="contador-solicitudes"><?= count($solicitudes) ?></div>
-                    <div class="text-slate-300 text-xs uppercase tracking-wider">Pendientes</div>
-                </div>
-            </div>
-        </div>
-    </div>
+
+    <?php
+    $rolBadge = $esAdministrador
+        ? '<span class="app-header-badge"><i class="bi bi-star-fill"></i> Admin</span>'
+        : '<span class="app-header-badge"><i class="bi bi-person-fill"></i> Cajero</span>';
+    $pendientesBadge = '<span class="app-header-badge"><i class="bi bi-hourglass-split"></i> <span id="contador-solicitudes">'
+        . count($solicitudes) . '</span>&nbsp;pendientes</span>';
+
+    renderPageHeader([
+        'eyebrow' => 'Seguridad',
+        'icon' => 'bi-shield-check',
+        'title' => 'Panel de autorizaciones',
+        'subtitle' => $esAdministrador
+            ? 'Puedes ver y autorizar solicitudes de cancelación'
+            : 'Ingresa el código PIN suministrado por el administrador',
+        'meta' => $rolBadge . $pendientesBadge
+    ]);
+    ?>
 
     <!-- Indicador de actualización en tiempo real -->
     <div class="bg-slate-800/50 backdrop-blur-xl rounded-xl p-4 mb-6 border border-slate-700/50 shadow-lg">

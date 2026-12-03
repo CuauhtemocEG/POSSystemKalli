@@ -1,3 +1,38 @@
+<?php
+if (!function_exists('renderPageHeader')) {
+    /**
+     * Renderiza un encabezado de página consistente para todas las vistas,
+     * incluso cuando la vista original no definía un título propio.
+     *
+     * @param array $options eyebrow, icon, title, subtitle, meta (HTML), actions (HTML)
+     */
+    function renderPageHeader(array $options = []): void {
+        $icon = htmlspecialchars($options['icon'] ?? 'bi-grid-3x3', ENT_QUOTES);
+        $eyebrow = (string)($options['eyebrow'] ?? '');
+        $title = (string)($options['title'] ?? '');
+        $subtitle = (string)($options['subtitle'] ?? '');
+        $actions = $options['actions'] ?? '';
+        $meta = $options['meta'] ?? '';
+        ?>
+        <div class="operations-page-header app-page-header">
+          <div>
+            <?php if ($eyebrow !== ''): ?>
+              <span class="operations-eyebrow"><i class="bi <?= $icon ?>"></i> <?= htmlspecialchars($eyebrow) ?></span>
+            <?php endif; ?>
+            <?php if ($title !== ''): ?><h1><?= htmlspecialchars($title) ?></h1><?php endif; ?>
+            <?php if ($subtitle !== ''): ?><p><?= htmlspecialchars($subtitle) ?></p><?php endif; ?>
+          </div>
+          <?php if ($meta !== '' || $actions !== ''): ?>
+          <div class="app-page-header-actions">
+            <?= $meta ?>
+            <?= $actions ?>
+          </div>
+          <?php endif; ?>
+        </div>
+        <?php
+    }
+}
+?>
 <!DOCTYPE html>
 <html lang="es">
 <head>

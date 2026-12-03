@@ -45,6 +45,15 @@ $stmt->execute($params);
 $ordenes = $stmt->fetchAll(PDO::FETCH_ASSOC);
 ?>
 
+<?php
+renderPageHeader([
+    'eyebrow' => 'Historial',
+    'icon' => 'bi-receipt-cutoff',
+    'title' => 'Órdenes',
+    'subtitle' => 'Consulta, filtra e imprime el historial de órdenes registradas'
+]);
+?>
+
 <!-- Filters Section -->
 <div class="mb-8 mt-8">
   <div class="bg-dark-700/30 backdrop-blur-xl rounded-2xl border border-dark-600/50 p-6 shadow-xl">
