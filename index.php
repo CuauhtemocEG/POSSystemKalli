@@ -152,29 +152,25 @@ switch ($page) {
         }
         break;
     case 'reportes':
+    case 'reportes_v2':  // Mantener compatibilidad con URL antigua
         if (hasPermission('reportes', 'ver')) {
             include 'views/reportes.php';
         } else {
             include 'views/error-403.php';
         }
         break;
-    case 'reportes_v2':
-        if (hasPermission('reportes', 'ver')) {
-            include 'views/reportes_simple.php';
+    case 'ordenes':
+    case 'ordenes_v2':  // Mantener compatibilidad con URL antigua
+        if (hasPermission('ordenes', 'ver')) {
+            include 'views/ordenes.php';
         } else {
             include 'views/error-403.php';
         }
         break;
-    case 'ordenes_v2':
+    case 'orden_detalle':
+    case 'orden_detalle_v2':  // Mantener compatibilidad con URL antigua
         if (hasPermission('ordenes', 'ver')) {
-            include 'views/ordenes_simple.php';
-        } else {
-            include 'views/error-403.php';
-        }
-        break;
-    case 'orden_detalle_v2':
-        if (hasPermission('ordenes', 'ver')) {
-            include 'views/orden_detalle_v2.php';
+            include 'views/orden_detalle.php';
         } else {
             include 'views/error-403.php';
         }
