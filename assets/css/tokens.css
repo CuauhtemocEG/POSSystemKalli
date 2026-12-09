@@ -1,0 +1,201 @@
+/**
+ * tokens.css — Sistema de diseño de Kalli Jaguar POS (tema gris profesional)
+ *
+ * ÚNICA fuente de verdad para los colores de la app.
+ * - Los CSS propios usan:   rgb(var(--k-800))  o  rgb(var(--k-800) / 0.9)
+ * - Tailwind (views/header.php) mapea slate/gray/zinc/dark → --k-* y blue/primary → --accent-*
+ *
+ * Para cambiar la paleta de toda la aplicación, edite solo los canales de este archivo.
+ */
+
+:root {
+  /* ── Neutros (canales R G B) ─────────────────────────── */
+  --k-50:  248 248 248;
+  --k-100: 240 240 240;
+  --k-200: 224 224 224;  /* texto principal */
+  --k-300: 196 196 196;
+  --k-400: 156 156 156;  /* texto secundario */
+  --k-500: 118 118 118;  /* texto atenuado */
+  --k-600: 74 74 74;     /* bordes fuertes */
+  --k-700: 58 58 58;     /* bordes / superficies elevadas */
+  --k-800: 42 42 42;     /* paneles */
+  --k-850: 34 34 34;
+  --k-900: 26 26 26;     /* fondo de la app */
+  --k-950: 15 15 15;
+
+  /* ── Acento azul petróleo ─────────────────────────────── */
+  --accent-50:  238 245 247;
+  --accent-100: 214 230 235;
+  --accent-200: 184 210 218;
+  --accent-300: 160 186 200;
+  --accent-400: 122 154 168;
+  --accent-500: 74 124 138;
+  --accent-600: 61 105 117;
+  --accent-700: 49 86 97;
+  --accent-800: 38 67 76;
+  --accent-900: 28 50 57;
+
+  /* ── Estados (tonos sobrios, para fondos grandes) ─────── */
+  --state-success: 107 155 138;
+  --state-warning: 184 149 106;
+  --state-danger:  168 105 106;
+  --state-info:    74 124 138;
+
+  /* ── Colores vivos para acciones, íconos e insignias ──── */
+  --c-emerald: 16 185 129;   /* listo, cobrar, libre */
+  --c-amber:   245 158 11;   /* espera, pendiente */
+  --c-rose:    244 63 94;    /* urgente, cancelar */
+  --c-sky:     56 189 248;   /* información, ver */
+  --c-violet:  139 92 246;   /* imprimir, promociones */
+  --c-orange:  249 115 22;   /* cocina */
+  --c-cyan:    6 182 212;    /* bar */
+  --c-yellow:  234 179 8;    /* desayunos */
+
+  /* ── Texto sobre fondos teñidos (chips, avisos) ─────────
+     Pastel en tema oscuro; tonos profundos en tema claro. */
+  --t-emerald: 110 231 183;
+  --t-rose:    253 164 175;
+  --t-violet:  196 181 253;
+  --t-amber:   252 211 77;
+  --t-sky:     186 230 253;
+  --t-orange:  253 186 116;
+  --t-cyan:    103 232 249;
+  --t-yellow:  253 224 71;
+
+  /* Texto oscuro fijo para usar sobre fondos de color sólido (no se invierte) */
+  --ink: 17 17 17;
+
+  /* ── Forma y movimiento ───────────────────────────────── */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --shadow-sm: 0 2px 6px rgb(0 0 0 / 0.25);
+  --shadow-md: 0 8px 20px rgb(0 0 0 / 0.30);
+  --shadow-lg: 0 16px 40px rgb(0 0 0 / 0.35);
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --font-sans: 'Montserrat', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  /* ── Alias semánticos (compatibilidad con vistas existentes) ── */
+  --primary-bg: rgb(var(--k-900));
+  --secondary-bg: rgb(var(--k-800));
+  --tertiary-bg: rgb(var(--k-700));
+  --quaternary-bg: rgb(var(--k-600));
+  --text-primary: rgb(var(--k-200));
+  --text-secondary: rgb(var(--k-400));
+  --text-muted: rgb(var(--k-500));
+  --accent-primary: rgb(var(--accent-500));
+  --accent-secondary: rgb(var(--accent-400));
+  --accent-light: rgb(var(--accent-300));
+  --border-primary: rgb(var(--k-700));
+  --border-secondary: rgb(var(--k-600));
+  --success-color: rgb(var(--state-success));
+  --warning-color: rgb(var(--state-warning));
+  --error-color: rgb(var(--state-danger));
+  --info-color: rgb(var(--state-info));
+}
+
+/* ── Tema claro ──────────────────────────────────────────────
+   Se invierte la escala de neutros: todo lo que usa --k-* (paneles,
+   textos, bordes, y las clases gray/slate/dark de Tailwind) cambia solo.
+   El acento se oscurece en sus tonos claros para que se lea como texto. */
+html[data-theme="light"] {
+  color-scheme: light;
+
+  --k-50:  17 17 17;     /* texto más fuerte */
+  --k-100: 31 31 31;
+  --k-200: 45 45 45;     /* texto principal */
+  --k-300: 72 72 72;
+  --k-400: 100 100 100;  /* texto secundario */
+  --k-500: 128 128 128;  /* texto atenuado */
+  --k-600: 200 200 200;  /* bordes fuertes */
+  --k-700: 224 224 224;  /* bordes */
+  --k-800: 255 255 255;  /* paneles */
+  --k-850: 247 247 247;
+  --k-900: 240 240 240;  /* fondo de la app */
+  --k-950: 250 250 250;  /* barra lateral */
+
+  --accent-50:  20 40 46;
+  --accent-100: 28 50 57;
+  --accent-200: 38 67 76;
+  --accent-300: 49 86 97;
+  --accent-400: 61 105 117;
+
+  --t-emerald: 4 120 87;
+  --t-rose:    190 18 60;
+  --t-violet:  109 40 217;
+  --t-amber:   180 83 9;
+  --t-sky:     3 105 161;
+  --t-orange:  194 65 12;
+  --t-cyan:    14 116 144;
+  --t-yellow:  161 98 7;
+
+  --shadow-sm: 0 1px 3px rgb(0 0 0 / 0.08);
+  --shadow-md: 0 6px 16px rgb(0 0 0 / 0.10);
+  --shadow-lg: 0 14px 36px rgb(0 0 0 / 0.14);
+}
+
+/* ── Base global ─────────────────────────────────────────── */
+html {
+  color-scheme: dark;
+}
+
+body {
+  background-color: rgb(var(--k-900));
+  color: rgb(var(--k-200));
+}
+
+body {
+  font-family: var(--font-sans);
+}
+
+:focus-visible {
+  outline: 2px solid rgb(var(--accent-400));
+  outline-offset: 2px;
+}
+
+::selection {
+  background: rgb(var(--accent-500) / 0.45);
+  color: rgb(var(--k-50));
+}
+
+/* Barras de desplazamiento discretas */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--k-600)) transparent;
+}
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: rgb(var(--k-600));
+  border-radius: 999px;
+  border: 2px solid rgb(var(--k-900));
+}
+::-webkit-scrollbar-thumb:hover { background: rgb(var(--k-500)); }
+
+/* SweetAlert2: las vistas pasan colores fijos en cada llamada; aquí se unifican */
+.swal2-popup {
+  background: rgb(var(--k-800)) !important;
+  color: rgb(var(--k-200)) !important;
+  border: 1px solid rgb(var(--k-700));
+  border-radius: var(--radius-lg) !important;
+  box-shadow: var(--shadow-lg);
+}
+.swal2-title,
+.swal2-html-container { color: rgb(var(--k-200)) !important; }
+.swal2-input,
+.swal2-textarea,
+.swal2-select {
+  background: rgb(var(--k-900)) !important;
+  color: rgb(var(--k-200)) !important;
+  border: 1px solid rgb(var(--k-600)) !important;
+}
+
+/* Respeta la preferencia de movimiento reducido del sistema */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

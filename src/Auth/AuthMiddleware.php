@@ -162,7 +162,7 @@ class AuthMiddleware {
         }
         
         if ($redirect) {
-            header('Location: /POSSystemKalli/login.php');
+            header('Location: ' . (defined('APP_BASE_PATH') ? APP_BASE_PATH : '') . '/login.php');
             exit;
         }
         
@@ -185,7 +185,7 @@ class AuthMiddleware {
         }
         
         if ($redirect) {
-            header('Location: /POSSystemKalli/error.php?code=403');
+            header('Location: ' . (defined('APP_BASE_PATH') ? APP_BASE_PATH : '') . '/index.php?page=error-403');
             exit;
         }
         

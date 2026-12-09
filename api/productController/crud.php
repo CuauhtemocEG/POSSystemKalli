@@ -151,8 +151,8 @@ function saveImage($file) {
         throw new Exception($errorMsg);
     }
     
-    $allowedTypes = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
-    $maxSize = 20 * 1024 * 1024; // 20MB
+    $allowedTypes = PRODUCT_IMAGE_TYPES;                  // .env: PRODUCT_IMAGE_TYPES
+    $maxSize = PRODUCT_IMAGE_MAX_MB * 1024 * 1024;        // .env: PRODUCT_IMAGE_MAX_MB
     
     $originalName = basename($file['name']);
     $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
@@ -165,7 +165,7 @@ function saveImage($file) {
     // Validate file size
     if ($file['size'] > $maxSize) {
         $sizeMB = round($file['size'] / (1024 * 1024), 2);
-        throw new Exception("El archivo es demasiado grande ({$sizeMB}MB). Máximo permitido: 20MB");
+        throw new Exception("El archivo es demasiado grande ({$sizeMB}MB). Máximo permitido: " . PRODUCT_IMAGE_MAX_MB . "MB");
     }
     
     // Additional security: Check if file is actually an image
@@ -258,6 +258,14 @@ function guardarVariedades($pdo, $productoId, $variedades) {
 
 // Handle different actions
 $action = $_POST['action'] ?? $_GET['action'] ?? '';
+
+// Permisos por acción (antes no se verificaban)
+$permisoRequerido = ['add' => 'crear', 'edit' => 'editar', 'delete' => 'eliminar'][$action] ?? null;
+if ($permisoRequerido !== null && !hasPermission('productos', $permisoRequerido)) {
+    http_response_code(403);
+    echo json_encode(['success' => false, 'message' => 'No tienes permiso para esta acción']);
+    exit;
+}
 
 try {
     $categoriasPermitidas = ['comidas', 'bebidas', 'desayunos'];

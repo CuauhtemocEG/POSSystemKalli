@@ -11,19 +11,8 @@ define('PROJECT_ROOT', dirname(__DIR__));
 // Cargar autoloader de Composer
 require PROJECT_ROOT . '/vendor/autoload.php';
 
-// Cargar variables de entorno
-if (file_exists(PROJECT_ROOT . '/.env')) {
-    $dotenv_lines = file(PROJECT_ROOT . '/.env');
-    foreach ($dotenv_lines as $line) {
-        $line = trim($line);
-        if (empty($line) || strpos($line, '#') === 0) continue;
-        
-        if (strpos($line, '=') !== false) {
-            [$key, $value] = explode('=', $line, 2);
-            putenv(trim($key) . '=' . trim($value));
-        }
-    }
-}
+// Cargar variables de entorno (.env) antes de aplicar los valores de testing
+require PROJECT_ROOT . '/config/env.php';
 
 // Fallback a valores de testing
 if (!getenv('APP_ENV')) {
@@ -38,7 +27,7 @@ putenv('DB_USER=' . (getenv('DB_USER') ?: 'root'));
 putenv('DB_PASS=' . (getenv('DB_PASS') ?: ''));
 
 // Cargar clases de configuración necesarias
-require PROJECT_ROOT . '/config/Application.php';
+require PROJECT_ROOT . '/config.php';
 
 // Crear directorios necesarios para tests
 @mkdir(PROJECT_ROOT . '/.phpunit.cache', 0777, true);

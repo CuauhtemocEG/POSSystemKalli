@@ -47,8 +47,10 @@ class PWAManager {
     async registerServiceWorker() {
         if ('serviceWorker' in navigator) {
             try {
-                this.swRegistration = await navigator.serviceWorker.register('/POSSystemKalli/sw.js', {
-                    scope: '/POSSystemKalli/'
+                // basePath viene de APP_URL (.env) vía window.APP_CONFIG en views/header.php
+                const basePath = ((window.APP_CONFIG && window.APP_CONFIG.basePath) || '').replace(/\/$/, '');
+                this.swRegistration = await navigator.serviceWorker.register(basePath + '/sw.js', {
+                    scope: basePath + '/'
                 });
                 
                 console.log('✅ Service Worker: Registered successfully', this.swRegistration);

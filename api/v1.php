@@ -17,8 +17,14 @@
  * @package Kalli\POS\API
  */
 
-// CORS Headers
-header('Access-Control-Allow-Origin: ' . (env('CORS_ALLOWED_ORIGINS', 'localhost')));
+require_once __DIR__ . '/../config.php';
+
+// CORS Headers (solo se refleja el origen si está en CORS_ALLOWED_ORIGINS del .env)
+$allowedOrigin = cors_allowed_origin($_SERVER['HTTP_ORIGIN'] ?? null);
+if ($allowedOrigin !== null) {
+    header('Access-Control-Allow-Origin: ' . $allowedOrigin);
+    header('Vary: Origin');
+}
 header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type, Authorization');
 header('Access-Control-Allow-Credentials: true');

@@ -1,441 +1,512 @@
 <?php
-// Este archivo es incluido desde index.php, por lo que las rutas son relativas al directorio raíz
-// $pdo y $userInfo ya están disponibles desde index.php
-
+/**
+ * Detalle de una orden: encabezado con estado y total, productos con su avance,
+ * resumen de cobro, promociones, pagos de cuenta dividida y bitácora (solo administrador).
+ * Incluido desde index.php ($pdo y $userInfo ya existen). Los importes salen de
+ * includes/OrdenDetalle.php para que coincidan con el PDF.
+ */
 require_once __DIR__ . '/../includes/OrdenDetalle.php';
 
-$orden_id = intval($_GET['id'] ?? 0);
-$detalle = obtenerDetalleOrden($pdo, $orden_id);
+$e = static fn($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
+$money = static fn($v) => '$' . number_format((float)$v, 2);
+$fecha = static fn($v) => $v ? date('d/m/Y H:i', strtotime($v)) : '—';
+$plural = static fn(int $n, string $uno, string $varios) => $n . ' ' . ($n === 1 ? $uno : $varios);
 
-if (!$detalle) {
-  echo "<div class='bg-red-500/10 border border-red-500/20 text-red-400 px-6 py-4 rounded-xl mb-6'>
-          <i class='bi bi-exclamation-triangle mr-2'></i>
-          Orden no encontrada
-        </div>";
-  exit;
+$orden_id = (int)($_GET['id'] ?? 0);
+$detalle = $orden_id > 0 ? obtenerDetalleOrden($pdo, $orden_id) : null;
+
+if (!$detalle) { ?>
+  <div class="ui-page">
+    <div class="ui-card od-missing">
+      <i class="bi bi-receipt"></i>
+      <h2>Orden no encontrada</h2>
+      <p>La orden que buscas no existe o fue eliminada.</p>
+      <a href="index.php?page=ordenes" class="ui-btn"><i class="bi bi-arrow-left"></i> Volver a órdenes</a>
+    </div>
+  </div>
+<?php return; }
+
+$orden      = $detalle['orden'];
+$productos  = $detalle['productos'];
+$promos     = $detalle['promociones'];
+$pagos      = $detalle['pagos'];
+$total      = (float)$detalle['total'];
+$abierta    = $orden['estado'] === 'abierta';
+$esAdmin    = ($userInfo['rol'] ?? '') === 'administrador';
+$historial  = $esAdmin ? obtenerHistorialOrden($pdo, (int)$orden['id']) : [];
+
+$estados = [
+    'abierta'   => ['Abierta', 'bi-hourglass-split', 'warning'],
+    'cerrada'   => ['Cobrada', 'bi-check2-circle', 'success'],
+    'pagada'    => ['Cobrada', 'bi-check2-circle', 'success'],
+    'cancelada' => ['Cancelada', 'bi-x-octagon', 'danger'],
+];
+[$estadoTxt, $estadoIcon, $estadoTone] = $estados[$orden['estado']] ?? [ucfirst($orden['estado']), 'bi-circle', 'neutral'];
+
+// Duración de la visita
+$duracion = null;
+if (!empty($orden['creada_en']) && ($abierta || !empty($orden['cerrada_en']))) {
+    $fin = $abierta ? time() : strtotime($orden['cerrada_en']);
+    $min = max(0, (int)floor(($fin - strtotime($orden['creada_en'])) / 60));
+    $duracion = $min >= 60 ? intdiv($min, 60) . ' h ' . ($min % 60) . ' min' : $min . ' min';
 }
 
-$orden = $detalle['orden'];
-$productos = $detalle['productos'];
-$promociones_aplicadas = $detalle['promociones'];
-$pagos_parciales = $detalle['pagos'];
-$subtotal = $detalle['subtotal'];
-$total_cancelado = $detalle['total_cancelado'];
-$productos_activos = $detalle['productos_activos'];
-$productos_cancelados = $detalle['productos_cancelados'];
-$descuento = $detalle['descuento_promos'];
-$descuento_pct = $detalle['descuento_pct'];
-$descuento_pct_valor = $detalle['descuento_pct_valor'];
-$ajuste = $detalle['ajuste'];
-$total = $detalle['total'];
-$ordenCerrada = $orden['estado'] !== 'abierta';
+// Totales de unidades para el encabezado de productos
+$uActivas = (int)$detalle['productos_activos'];
+$uCanceladas = (int)$detalle['productos_cancelados'];
+$uPendientes = 0;
+$uListas = 0;
+foreach ($productos as $p) {
+    $uPendientes += (int)$p['pendiente_cancelacion'];
+    $uListas += min((int)$p['preparado'], (int)$p['cantidad_activa']);
+}
+
+$metodo = $pagos ? 'Pago dividido · ' . $plural(count($pagos), 'pago', 'pagos') : textoMetodoPago($orden['metodo_pago'] ?? null);
+$cobradaPor = $orden['cajero_nombre'] ?? '';
+
+// ── Auditoría de cancelación (sin columnas extra: ver POS\Orders\Cancellations) ──
+$cancelada = $orden['estado'] === 'cancelada';
+$cx = $cancelada ? (new \POS\Orders\Cancellations($pdo))->cancellationRecord((int)$orden['id']) : null;
+$sinDatos = $cancelada && !$productos && empty($cx['importe']);   // versión anterior: no hay nada que sumar
+$cxValor = 0.0;      // valor de todas las unidades pedidas
+$cxAntes = 0.0;      // ya estaba cancelado antes de cancelar la orden
+$cxConOrden = 0.0;   // se canceló al cancelar la orden
+$cxUnidades = 0;
+$cxMerma = 0.0;      // unidades ya preparadas que se perdieron
+if ($cx) {
+    foreach ($productos as $p) {
+        $foto = $cx['lineas'][(int)$p['id']] ?? null;
+        // Con foto se usa el precio guardado al cancelar: coincide con la bitácora y los reportes
+        $unit = $foto ? (float)$foto['precio'] : (float)$p['precio_unitario'];
+        $antes = $foto ? min((int)$foto['cancelado_antes'], (int)$p['cantidad']) : 0;
+        $con = (int)$p['cantidad'] - $antes;
+        $cxValor += $unit * (int)$p['cantidad'];
+        $cxAntes += $unit * $antes;
+        $cxConOrden += $unit * $con;
+        $cxUnidades += $con;
+        $cxMerma += $unit * min((int)$p['preparado'], $con);
+    }
+    if (!$productos && $cx['importe']) {
+        $cxConOrden = (float)$cx['importe'];
+    }
+}
+
+$pct = (float)$detalle['descuento_pct_valor'];
+$pctTxt = rtrim(rtrim(number_format($pct, 2), '0'), '.');
+
+// Bitácora: etiqueta, icono y tono por acción
+$acciones = [
+    'ORDEN_CERRADA'          => ['Orden cobrada', 'bi-check2-circle', 'success'],
+    'DIVISION_INICIADA'      => ['Cuenta dividida', 'bi-people', 'info'],
+    'PAGO_PARCIAL'           => ['Pago registrado', 'bi-cash-coin', 'success'],
+    'PAGO_PARCIAL_ANULADO'   => ['Pago anulado', 'bi-arrow-counterclockwise', 'danger'],
+    'DESCUENTO_MANUAL'       => ['Descuento manual', 'bi-percent', 'warning'],
+    'MODIFICAR_ES_PERSONAL'  => ['Consumo de personal', 'bi-person-badge', 'info'],
+    'SOLICITUD_CANCELACION'  => ['Solicitud de cancelación', 'bi-hourglass-split', 'warning'],
+    'CANCELACION_AUTORIZADA' => ['Cancelación autorizada', 'bi-check2-circle', 'danger'],
+    'CANCELACION_RECHAZADA'  => ['Cancelación rechazada', 'bi-arrow-counterclockwise', 'neutral'],
+    'CANCELACION_EXPIRADA'   => ['Solicitud expirada', 'bi-clock-history', 'neutral'],
+    'CANCELACION_DIRECTA'    => ['Cancelación directa', 'bi-slash-circle', 'danger'],
+    'ORDEN_CANCELADA'        => ['Orden cancelada', 'bi-x-octagon', 'danger'],
+    'PRODUCTO_ELIMINADO'     => ['Quitado por admin', 'bi-trash3', 'danger'],
+];
+
+$listaTxt = ['abierta' => 'Abiertas', 'cerrada' => 'Cobradas', 'cancelada' => 'Canceladas'][$orden['estado']] ?? '';
 ?>
+<script src="<?= versioned('js/ticket-preview.js') ?>"></script>
 
-<!-- Action Bar -->
-<div class="flex flex-col sm:flex-row justify-between items-center gap-4 mb-8 mt-4">
-  <a href="index.php?page=ordenes" 
-     class="flex items-center space-x-2 px-6 py-3 bg-dark-600 hover:bg-dark-500 text-gray-300 rounded-xl font-medium transition-all duration-300 shadow-lg hover:shadow-xl">
-    <i class="bi bi-arrow-left"></i>
-    <span>Volver al Listado</span>
-  </a>
-  
-  <a href="controllers/exportar_order_pdf.php?id=<?= $orden['id'] ?>" 
-     target="_blank"
-     class="flex items-center space-x-2 px-6 py-3 bg-gradient-to-r from-red-600 to-pink-600 hover:from-red-700 hover:to-pink-700 text-white rounded-xl font-medium transition-all duration-300 shadow-lg hover:shadow-xl transform hover:scale-105">
-    <i class="bi bi-file-pdf"></i>
-    <span>Exportar PDF</span>
-  </a>
-</div>
+<div class="ui-page od">
 
-<!-- Order Information Card -->
-<div class="bg-dark-800/50 border border-dark-700/50 rounded-2xl p-6 mb-8">
-  <h2 class="text-xl font-montserrat-semibold text-white mb-6 flex items-center">
-    <i class="bi bi-info-circle mr-2 text-blue-400"></i>
-    Información de la Orden
-  </h2>
-  
-  <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-    <div class="space-y-2">
-      <label class="text-sm font-medium text-gray-400">Código</label>
-      <p class="text-lg font-semibold text-white"><?= htmlspecialchars($orden['codigo']) ?></p>
+  <!-- Navegación y acciones -->
+  <nav class="od-bar" aria-label="Acciones de la orden">
+    <a class="od-back" href="index.php?page=ordenes&amp;estado=<?= urlencode($orden['estado']) ?>">
+      <i class="bi bi-arrow-left"></i>
+      <span>Órdenes</span>
+      <?php if ($listaTxt): ?><small><?= $listaTxt ?></small><?php endif; ?>
+    </a>
+    <div class="od-actions">
+      <?php if ($abierta): ?>
+        <a class="ui-btn od-act" href="index.php?page=mesa&amp;id=<?= (int)$orden['mesa_id'] ?>"><i class="bi bi-grid-3x3-gap"></i><span>Ir a la mesa</span></a>
+      <?php endif; ?>
+      <button type="button" class="ui-btn od-act" onclick="TicketPreview.open(<?= (int)$orden['id'] ?>)"><i class="bi bi-receipt-cutoff"></i><span>Ver ticket</span></button>
+      <a class="ui-btn od-act od-act--primary" href="controllers/exportar_order_pdf.php?id=<?= (int)$orden['id'] ?>" target="_blank" rel="noopener"><i class="bi bi-file-earmark-pdf"></i><span>Exportar PDF</span></a>
     </div>
-    
+  </nav>
 
-    <div class="space-y-2">
-      <label class="text-sm font-medium text-gray-400">Mesa</label>
-      <p class="text-lg font-semibold text-white"><?= htmlspecialchars($orden['mesa_nombre']) ?></p>
-    </div>
-
-    <div class="space-y-2">
-      <label class="text-sm font-medium text-gray-400">Mesero</label>
-      <p class="text-lg font-semibold text-blue-300">
-        <?= !empty($orden['mesero_nombre']) ? htmlspecialchars($orden['mesero_nombre']) : '<span class=\'text-gray-400\'>Sin asignar</span>' ?>
+  <!-- Encabezado -->
+  <section class="ui-card od-hero od-hero--<?= $estadoTone ?>">
+    <div class="od-hero-main">
+      <div class="od-hero-title">
+        <h1>#<?= $e($orden['codigo']) ?></h1>
+        <span class="ui-badge ui-badge--<?= $estadoTone ?>"><i class="bi <?= $estadoIcon ?>"></i> <?= $estadoTxt ?></span>
+        <?php if (!empty($orden['es_personal'])): ?>
+          <span class="ord-tag ord-tag--staff"><i class="bi bi-person-badge"></i> Personal</span>
+        <?php endif; ?>
+        <?php if ($promos): ?>
+          <span class="ord-tag ord-tag--promo"><i class="bi bi-stars"></i> <?= $plural(count($promos), 'promoción', 'promociones') ?></span>
+        <?php endif; ?>
+        <?php if ($detalle['descuento_pct'] > 0): ?>
+          <span class="ord-tag ord-tag--manual"><i class="bi bi-percent"></i> <?= $pctTxt ?>%</span>
+        <?php endif; ?>
+      </div>
+      <p class="od-hero-sub">
+        <i class="bi bi-grid-3x3-gap"></i> <?= $e($orden['mesa_nombre']) ?>
+        <span aria-hidden="true">·</span>
+        <?= $fecha($orden['creada_en']) ?>
+        <?php if ($duracion): ?><span aria-hidden="true">·</span> <?= $abierta ? 'abierta hace ' : 'duró ' ?><?= $duracion ?><?php endif; ?>
       </p>
     </div>
-    
-    <div class="space-y-2">
-      <label class="text-sm font-medium text-gray-400">Personas</label>
-      <p class="text-lg font-semibold text-white"><?= !empty($orden['numero_personas']) ? intval($orden['numero_personas']) : '<span class="text-gray-400">-</span>' ?></p>
-    </div>
 
-    <div class="space-y-2">
-      <label class="text-sm font-medium text-gray-400">Estado</label>
-      <div>
-        <?php
-        $estado = $orden['estado'];
-        $badgeClass = match($estado) {
-          'pagada' => 'bg-green-500/20 text-green-400 border-green-500/30',
-          'cerrada' => 'bg-green-500/20 text-green-400 border-green-500/30',
-          'cancelada' => 'bg-red-500/20 text-red-400 border-red-500/30',
-          'abierta' => 'bg-blue-500/20 text-blue-400 border-blue-500/30',
-          default => 'bg-blue-500/20 text-blue-400 border-blue-500/30'
-        };
-        ?>
-        <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium border <?= $badgeClass ?>">
-          <i class="bi bi-circle-fill mr-2 text-xs"></i>
-          <?= ucfirst($estado) ?>
-        </span>
-      </div>
-    </div>
-    
-    <div class="space-y-2">
-      <label class="text-sm font-medium text-gray-400">Total</label>
-      <p class="text-lg font-semibold text-green-400">$<?= number_format($total, 2) ?></p>
-      <?php if ($productos_cancelados > 0): ?>
-        <p class="text-xs text-red-400">
-          <i class="bi bi-exclamation-triangle mr-1"></i>
-          <?= $productos_cancelados ?> producto(s) cancelado(s)
-        </p>
+    <div class="od-hero-total">
+      <?php if ($cancelada): ?>
+        <span>Importe no cobrado</span>
+        <?php if ($sinDatos): ?>
+          <strong class="od-hero-unknown">Sin datos</strong>
+        <?php else: ?>
+          <strong class="od-hero-void"><?= $money($cxConOrden) ?></strong>
+        <?php endif; ?>
+        <small><i class="bi bi-x-octagon"></i> Cobrado $0.00</small>
+      <?php else: ?>
+        <span><?= $abierta ? 'Total actual' : 'Total cobrado' ?></span>
+        <strong><?= $money($total) ?></strong>
+        <?php if ($detalle['total_cancelado'] > 0): ?>
+          <small><i class="bi bi-slash-circle"></i> <?= $money($detalle['total_cancelado']) ?> cancelado</small>
+        <?php endif; ?>
       <?php endif; ?>
     </div>
-    
-    <div class="space-y-2">
-      <label class="text-sm font-medium text-gray-400">Fecha de Creación</label>
-      <p class="text-lg font-semibold text-white"><?= date('d/m/Y H:i', strtotime($orden['creada_en'])) ?></p>
-    </div>
 
-    <?php if ($ordenCerrada): ?>
-    <div class="space-y-2">
-      <label class="text-sm font-medium text-gray-400">Fecha de Cierre</label>
-      <p class="text-lg font-semibold text-white"><?= !empty($orden['cerrada_en']) ? date('d/m/Y H:i', strtotime($orden['cerrada_en'])) : '-' ?></p>
-    </div>
+    <dl class="od-facts">
+      <div><dt><i class="bi bi-person"></i> Mesero</dt><dd><?= !empty($orden['mesero_nombre']) ? $e($orden['mesero_nombre']) : '<span class="is-muted">Sin asignar</span>' ?></dd></div>
+      <div><dt><i class="bi bi-people"></i> Personas</dt><dd><?= !empty($orden['numero_personas']) ? (int)$orden['numero_personas'] : '<span class="is-muted">—</span>' ?></dd></div>
+      <?php if (!$abierta): ?>
+        <div><dt><i class="bi bi-clock-history"></i> <?= $orden['estado'] === 'cancelada' ? 'Cancelada' : 'Cerrada' ?></dt><dd><?= $fecha($orden['cerrada_en'] ?? null) ?></dd></div>
+        <?php if ($cancelada): ?>
+          <div><dt><i class="bi bi-person-x"></i> Canceló</dt><dd><?= !empty($cx['usuario']) ? $e($cx['usuario']) : '<span class="is-muted">Sin registro</span>' ?></dd></div>
+        <?php else: ?>
+          <div><dt><i class="bi bi-person-check"></i> Cobró</dt><dd><?= $cobradaPor !== '' ? $e($cobradaPor) : '<span class="is-muted">—</span>' ?></dd></div>
+          <div><dt><i class="bi bi-wallet2"></i> Método</dt><dd><?= $e($metodo) ?></dd></div>
+        <?php endif; ?>
+      <?php else: ?>
+        <div><dt><i class="bi bi-check2-all"></i> Listos</dt><dd><?= $uListas ?> de <?= $uActivas ?></dd></div>
+      <?php endif; ?>
+    </dl>
+  </section>
 
-    <div class="space-y-2">
-      <label class="text-sm font-medium text-gray-400">Cobrada por</label>
-      <p class="text-lg font-semibold text-white"><?= !empty($orden['mesero_nombre']) ? htmlspecialchars($orden['mesero_nombre']) : '<span class="text-gray-400">-</span>' ?></p>
-    </div>
-
-    <div class="space-y-2">
-      <label class="text-sm font-medium text-gray-400">Método de Pago</label>
-      <p class="text-lg font-semibold text-white">
-        <?= empty($pagos_parciales) ? htmlspecialchars(textoMetodoPago($orden['metodo_pago'])) : 'Pago dividido (' . count($pagos_parciales) . ')' ?>
-      </p>
-    </div>
-    <?php endif; ?>
-  </div>
-</div>
-
-<!-- Products Table -->
-<div class="bg-dark-800/50 border border-dark-700/50 rounded-2xl overflow-hidden mb-8">
-  <div class="p-6 border-b border-dark-700/50">
-    <h2 class="text-xl font-montserrat-semibold text-white flex items-center">
-      <i class="bi bi-bag mr-2 text-purple-400"></i>
-      Productos de la Orden
-    </h2>
-  </div>
-  
-  <div class="overflow-x-auto">
-    <table class="w-full">
-      <thead class="bg-dark-700/50">
-        <tr>
-          <th class="px-6 py-4 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">Producto</th>
-          <th class="px-6 py-4 text-center text-xs font-medium text-gray-400 uppercase tracking-wider">Cantidad</th>
-          <th class="px-6 py-4 text-center text-xs font-medium text-gray-400 uppercase tracking-wider">Preparado</th>
-          <th class="px-6 py-4 text-center text-xs font-medium text-gray-400 uppercase tracking-wider">Cancelado</th>
-          <th class="px-6 py-4 text-center text-xs font-medium text-gray-400 uppercase tracking-wider">Pendiente Cancel.</th>
-          <th class="px-6 py-4 text-right text-xs font-medium text-gray-400 uppercase tracking-wider">Precio Unit.</th>
-          <th class="px-6 py-4 text-right text-xs font-medium text-gray-400 uppercase tracking-wider">Subtotal</th>
-        </tr>
-      </thead>
-      <tbody class="divide-y divide-dark-700/50">
-        <?php foreach ($productos as $prod): ?>
-          <?php 
-          $cantidad = intval($prod['cantidad']);
-          $cancelado = intval($prod['cancelado']);
-          $pendiente_cancelacion = intval($prod['pendiente_cancelacion']);
-          $cantidad_activa = $cantidad - $cancelado - $pendiente_cancelacion;
-          
-          $hasCancelados = $cancelado > 0;
-          $hasPendientes = $pendiente_cancelacion > 0;
-          $rowClass = ($hasCancelados || $hasPendientes) ? 'hover:bg-orange-900/10 transition-colors duration-200' : 'hover:bg-dark-700/30 transition-colors duration-200';
-          $textClass = $cantidad_activa > 0 ? 'text-white' : 'text-red-300';
-          ?>
-          <tr class="<?= $rowClass ?>">
-            <td class="px-6 py-4">
-              <div class="text-sm font-medium <?= $textClass ?> flex items-center">
-                <?= htmlspecialchars($prod['nombre']) ?>
-                <?php if ($hasCancelados): ?>
-                  <span class="ml-2 text-xs bg-red-600 text-white px-2 py-1 rounded-full">CANCELADOS</span>
-                <?php endif; ?>
-                <?php if ($hasPendientes): ?>
-                  <span class="ml-2 text-xs bg-orange-500 text-white px-2 py-1 rounded-full">PENDIENTES</span>
-                <?php endif; ?>
-              </div>
-              
-              <?php if (!empty($prod['variedades'])): ?>
-                <div class="mt-2 pl-3 border-l-2 border-orange-500/50">
-                  <?php foreach ($prod['variedades'] as $variedad): ?>
-                    <div class="text-xs text-orange-300 flex items-center gap-1 mt-1">
-                      <i class="bi bi-arrow-return-right text-orange-400"></i>
-                      <span class="font-semibold"><?= htmlspecialchars($variedad['grupo_nombre']) ?>:</span>
-                      <span><?= htmlspecialchars($variedad['opcion_nombre']) ?></span>
-                      <?php if ($variedad['precio_adicional'] > 0): ?>
-                        <span class="text-green-400 font-semibold">(+$<?= number_format($variedad['precio_adicional'], 2) ?>)</span>
-                      <?php endif; ?>
-                    </div>
-                  <?php endforeach; ?>
-                </div>
-              <?php endif; ?>
-
-              <?php if ($prod['nota_adicional'] !== ''): ?>
-                <div class="mt-2 pl-3 border-l-2 border-yellow-500/50 text-xs text-yellow-200 flex items-start gap-1">
-                  <i class="bi bi-sticky text-yellow-400 mt-0.5"></i>
-                  <span class="italic"><?= htmlspecialchars($prod['nota_adicional']) ?></span>
-                </div>
-              <?php endif; ?>
-            </td>
-            <td class="px-6 py-4 text-center">
-              <span class="inline-flex items-center justify-center w-8 h-8 bg-blue-500/20 text-blue-400 rounded-full text-sm font-semibold">
-                <?= $cantidad ?>
-              </span>
-            </td>
-            <td class="px-6 py-4 text-center">
-              <span class="inline-flex items-center justify-center w-8 h-8 bg-green-500/20 text-green-400 rounded-full text-sm font-semibold">
-                <?= intval($prod['preparado']) ?>
-              </span>
-            </td>
-            <td class="px-6 py-4 text-center">
-              <span class="inline-flex items-center justify-center w-8 h-8 <?= $cancelado > 0 ? 'bg-red-500/20 text-red-400' : 'bg-gray-500/20 text-gray-400' ?> rounded-full text-sm font-semibold">
-                <?= $cancelado ?>
-              </span>
-            </td>
-            <td class="px-6 py-4 text-center">
-              <span class="inline-flex items-center justify-center w-8 h-8 <?= $pendiente_cancelacion > 0 ? 'bg-orange-500/20 text-orange-400' : 'bg-gray-500/20 text-gray-400' ?> rounded-full text-sm font-semibold">
-                <?= $pendiente_cancelacion ?>
-              </span>
-            </td>
-            <td class="px-6 py-4 text-right text-sm font-medium text-gray-300">
-              <?php 
-              $precio_unitario = floatval($prod['precio']);
-              // Sumar precio de variedades
-              if (!empty($prod['variedades'])) {
-                  foreach ($prod['variedades'] as $variedad) {
-                      $precio_unitario += floatval($variedad['precio_adicional']);
-                  }
-              }
-              ?>
-              $<?= number_format($precio_unitario, 2) ?>
-            </td>
-            <td class="px-6 py-4 text-right text-sm font-bold">
-              <div class="text-white">$<?= number_format($precio_unitario * $cantidad_activa, 2) ?></div>
-              <?php if ($cancelado > 0): ?>
-                <div class="text-red-400 text-xs line-through">
-                  (Cancelado: $<?= number_format($precio_unitario * $cancelado, 2) ?>)
-                </div>
-              <?php endif; ?>
-              <?php if ($pendiente_cancelacion > 0): ?>
-                <div class="text-orange-400 text-xs">
-                  (Pendiente: $<?= number_format($precio_unitario * $pendiente_cancelacion, 2) ?>)
-                </div>
-              <?php endif; ?>
-            </td>
-          </tr>
-        <?php endforeach; ?>
-      </tbody>
-    </table>
-  </div>
-</div>
-
-<!-- Promociones Aplicadas -->
-<?php if (!empty($promociones_aplicadas)): ?>
-<div class="bg-dark-800/50 border border-dark-700/50 rounded-2xl overflow-hidden mb-8">
-  <div class="p-6 border-b border-dark-700/50 bg-gradient-to-r from-yellow-500/10 to-orange-500/10">
-    <h2 class="text-xl font-montserrat-semibold text-white flex items-center">
-      <i class="bi bi-tags-fill mr-2 text-yellow-400"></i>
-      Promociones Aplicadas
-    </h2>
-  </div>
-  
-  <div class="p-6 space-y-3">
-    <?php foreach ($promociones_aplicadas as $promo): ?>
-      <div class="bg-gradient-to-r from-yellow-500/5 to-orange-500/5 border border-yellow-500/20 rounded-xl p-4 hover:border-yellow-500/40 transition-all duration-200">
-        <div class="flex items-start justify-between">
-          <div class="flex-1">
-            <div class="flex items-center gap-2 mb-2">
-              <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-yellow-500/20 text-yellow-300 border border-yellow-500/30">
-                <i class="bi bi-tag-fill mr-1"></i>
-                PROMOCIÓN
-              </span>
-              <span class="text-xs text-gray-400">
-                <i class="bi bi-clock mr-1"></i>
-                <?= date('d/m/Y H:i', strtotime($promo['aplicada_en'])) ?>
-              </span>
-            </div>
-            
-            <h3 class="text-white font-semibold mb-1 flex items-center gap-2">
-              <?= htmlspecialchars($promo['nombre_promocion']) ?>
-            </h3>
-            
-            <div class="flex items-center gap-3 text-sm">
-              <span class="text-gray-400">
-                Tipo: 
-                <span class="text-blue-300 font-medium">
-                  <?= htmlspecialchars(textoTipoPromocion($promo)) ?>
-                </span>
-              </span>
-            </div>
-          </div>
-          
-          <div class="text-right">
-            <div class="text-sm text-gray-400 mb-1">Descuento</div>
-            <div class="text-2xl font-bold text-green-400">
-              -$<?= number_format($promo['descuento_aplicado'], 2) ?>
-            </div>
-          </div>
+  <?php if ($cx): ?>
+    <!-- Auditoría de la cancelación -->
+    <?php if ($cx['origen'] === 'sin_registro'): ?>
+      <section class="od-cancel is-legacy" role="note">
+        <span class="od-cancel-icon"><i class="bi bi-question-octagon"></i></span>
+        <div class="od-cancel-body">
+          <h2>Sin registro de auditoría</h2>
+          <p>Esta orden se canceló con la versión anterior del sistema, que borraba los productos y no guardaba quién la canceló ni por qué. Las cancelaciones nuevas conservan toda la información.</p>
         </div>
-      </div>
-    <?php endforeach; ?>
-    
-    <div class="bg-yellow-900/20 border border-yellow-600/30 rounded-lg p-3 mt-4">
-      <div class="flex items-center justify-between">
-        <span class="text-yellow-300 font-semibold flex items-center">
-          <i class="bi bi-piggy-bank mr-2"></i>
-          Total Ahorrado con Promociones:
-        </span>
-        <span class="text-2xl font-bold text-yellow-400">
-          -$<?= number_format($descuento, 2) ?>
-        </span>
-      </div>
-    </div>
-  </div>
-</div>
-<?php endif; ?>
-
-<!-- Pagos de cuenta dividida -->
-<?php if (!empty($pagos_parciales)): ?>
-<div class="bg-dark-800/50 border border-dark-700/50 rounded-2xl overflow-hidden mb-8">
-  <div class="p-6 border-b border-dark-700/50">
-    <h2 class="text-xl font-montserrat-semibold text-white flex items-center">
-      <i class="bi bi-people-fill mr-2 text-cyan-400"></i>
-      Pagos de la Cuenta Dividida
-    </h2>
-  </div>
-  <div class="overflow-x-auto">
-    <table class="w-full">
-      <thead class="bg-dark-700/50">
-        <tr>
-          <th class="px-6 py-3 text-center text-xs font-medium text-gray-400 uppercase">No.</th>
-          <th class="px-6 py-3 text-left text-xs font-medium text-gray-400 uppercase">Método</th>
-          <th class="px-6 py-3 text-right text-xs font-medium text-gray-400 uppercase">Monto</th>
-          <th class="px-6 py-3 text-right text-xs font-medium text-gray-400 uppercase">Recibido</th>
-          <th class="px-6 py-3 text-right text-xs font-medium text-gray-400 uppercase">Cambio</th>
-          <th class="px-6 py-3 text-left text-xs font-medium text-gray-400 uppercase">Registró</th>
-          <th class="px-6 py-3 text-center text-xs font-medium text-gray-400 uppercase">Hora</th>
-        </tr>
-      </thead>
-      <tbody class="divide-y divide-dark-700/50">
-        <?php foreach ($pagos_parciales as $pago): ?>
-          <?php $esEfectivo = $pago['metodo_pago'] === 'efectivo' && $pago['dinero_recibido'] !== null; ?>
-          <tr class="hover:bg-dark-700/30 transition-colors duration-200">
-            <td class="px-6 py-3 text-center text-white font-semibold"><?= intval($pago['numero_pago']) ?></td>
-            <td class="px-6 py-3 text-gray-200"><?= htmlspecialchars(textoMetodoPago($pago['metodo_pago'])) ?></td>
-            <td class="px-6 py-3 text-right text-green-400 font-semibold">$<?= number_format($pago['monto'], 2) ?></td>
-            <td class="px-6 py-3 text-right text-gray-300"><?= $esEfectivo ? '$' . number_format($pago['dinero_recibido'], 2) : '-' ?></td>
-            <td class="px-6 py-3 text-right text-gray-300"><?= $esEfectivo ? '$' . number_format($pago['cambio'], 2) : '-' ?></td>
-            <td class="px-6 py-3 text-gray-300"><?= htmlspecialchars($pago['usuario_nombre'] ?? '-') ?></td>
-            <td class="px-6 py-3 text-center text-gray-400 text-sm"><?= date('d/m/Y H:i', strtotime($pago['pagado_en'])) ?></td>
-          </tr>
-        <?php endforeach; ?>
-      </tbody>
-    </table>
-  </div>
-</div>
-<?php endif; ?>
-
-<!-- Order Summary -->
-<div class="bg-dark-800/50 border border-dark-700/50 rounded-2xl p-6">
-  <h2 class="text-xl font-montserrat-semibold text-white mb-6 flex items-center">
-    <i class="bi bi-calculator mr-2 text-green-400"></i>
-    Resumen de la Orden
-  </h2>
-  
-  <div class="space-y-4">
-    <div class="flex justify-between items-center py-2">
-      <span class="text-gray-400">Subtotal (Productos Activos):</span>
-      <span class="text-lg font-semibold text-white">$<?= number_format($subtotal, 2) ?></span>
-    </div>
-    
-    <?php if ($total_cancelado > 0): ?>
-    <div class="flex justify-between items-center py-2">
-      <span class="text-red-400">Total Cancelado:</span>
-      <span class="text-lg font-semibold text-red-400 line-through">-$<?= number_format($total_cancelado, 2) ?></span>
-    </div>
-    <?php endif; ?>
-    
-    <?php if ($descuento > 0): ?>
-    <div class="flex justify-between items-center py-2 bg-yellow-500/5 -mx-2 px-2 rounded-lg">
-      <span class="text-yellow-300 flex items-center">
-        <i class="bi bi-tags-fill mr-2"></i>
-        Descuento por Promociones:
-      </span>
-      <span class="text-lg font-semibold text-yellow-400">-$<?= number_format($descuento, 2) ?></span>
-    </div>
+      </section>
     <?php else: ?>
-    <div class="flex justify-between items-center py-2">
-      <span class="text-gray-400">Descuento:</span>
-      <span class="text-lg font-semibold text-white">$<?= number_format($descuento, 2) ?></span>
-    </div>
+      <section class="od-cancel" aria-label="Datos de la cancelación">
+        <span class="od-cancel-icon"><i class="bi bi-x-octagon"></i></span>
+        <div class="od-cancel-body">
+          <h2>Orden cancelada<?= !empty($cx['usuario']) ? ' por ' . $e($cx['usuario']) : '' ?></h2>
+          <p class="od-cancel-when"><i class="bi bi-clock"></i> <?= $fecha($cx['fecha']) ?></p>
+          <blockquote class="od-cancel-reason">
+            <span>Motivo</span>
+            <?= $cx['motivo'] !== null && $cx['motivo'] !== '' ? $e($cx['motivo']) : '<em>No se registró motivo</em>' ?>
+          </blockquote>
+          <dl class="od-cancel-stats">
+            <div><dt>No cobrado</dt><dd><?= $money($cxConOrden) ?></dd></div>
+            <?php if ($productos): ?>
+              <div><dt>Unidades</dt><dd><?= $cxUnidades ?></dd></div>
+              <div class="<?= $cxMerma > 0 ? 'is-warn' : '' ?>"><dt>Merma (ya preparado)</dt><dd><?= $money($cxMerma) ?></dd></div>
+            <?php endif; ?>
+            <?php if ($cxAntes > 0): ?>
+              <div><dt>Cancelado antes</dt><dd><?= $money($cxAntes) ?></dd></div>
+            <?php endif; ?>
+            <?php if (!empty($cx['pin_cerrados'])): ?>
+              <div><dt>PIN cerrados</dt><dd><?= (int)$cx['pin_cerrados'] ?></dd></div>
+            <?php endif; ?>
+          </dl>
+          <?php if ($cx['origen'] === 'basico'): ?>
+            <p class="od-cancel-foot"><i class="bi bi-info-circle"></i> Cancelada antes de que se guardara el detalle por producto: no se distingue lo que ya estaba cancelado.</p>
+          <?php endif; ?>
+        </div>
+      </section>
     <?php endif; ?>
+  <?php endif; ?>
 
-    <?php if ($descuento_pct > 0): ?>
-    <div class="flex justify-between items-center py-2 bg-orange-500/5 -mx-2 px-2 rounded-lg">
-      <span class="text-orange-300 flex items-center">
-        <i class="bi bi-percent mr-2"></i>
-        Descuento manual (<?= rtrim(rtrim(number_format($descuento_pct_valor, 2), '0'), '.') ?>%):
-      </span>
-      <span class="text-lg font-semibold text-orange-400">-$<?= number_format($descuento_pct, 2) ?></span>
-    </div>
-    <?php endif; ?>
+  <div class="od-layout">
+    <div class="od-col">
 
-    <?php if ($ajuste > 0): ?>
-    <div class="flex justify-between items-center py-2">
-      <span class="text-gray-400">Otros descuentos / ajustes:</span>
-      <span class="text-lg font-semibold text-gray-300">-$<?= number_format($ajuste, 2) ?></span>
-    </div>
-    <?php endif; ?>
+      <!-- Productos -->
+      <section class="ui-card">
+        <div class="ui-card-header">
+          <h2><i class="bi bi-bag"></i> Productos</h2>
+          <small>
+            <?php if ($sinDatos): ?>
+              Sin registro
+            <?php elseif ($cancelada): ?>
+              <?= $plural($cxUnidades, 'unidad cancelada', 'unidades canceladas') ?> con la orden
+            <?php else: ?>
+            <?= $plural($uActivas, 'unidad', 'unidades') ?>
+            <?php if ($uCanceladas): ?> · <span class="od-t-danger"><?= $uCanceladas ?> cancelada<?= $uCanceladas === 1 ? '' : 's' ?></span><?php endif; ?>
+            <?php if ($uPendientes): ?> · <span class="od-t-warning"><?= $uPendientes ?> con PIN pendiente</span><?php endif; ?>
+            <?php endif; ?>
+          </small>
+        </div>
 
-    <?php if ($productos_cancelados > 0): ?>
-    <div class="bg-red-900/20 border border-red-600/30 rounded-lg p-3 mb-4">
-      <div class="flex items-center justify-between text-sm">
-        <span class="text-red-400 flex items-center">
-          <i class="bi bi-exclamation-triangle mr-2"></i>
-          Productos Cancelados:
-        </span>
-        <span class="text-red-400 font-semibold"><?= $productos_cancelados ?> unidad(es)</span>
-      </div>
+        <?php if (!$productos): ?>
+          <div class="ui-empty"><i class="bi bi-bag-x"></i> <?= $cancelada ? 'No quedaron productos registrados: la versión anterior los borraba al cancelar.' : 'Esta orden no tiene productos.' ?></div>
+        <?php else: ?>
+          <ul class="od-items">
+            <?php foreach ($productos as $p):
+                $cant = (int)$p['cantidad'];
+                $canc = (int)$p['cancelado'];
+                $pend = (int)$p['pendiente_cancelacion'];
+                $act  = (int)$p['cantidad_activa'];
+                $listas = min((int)$p['preparado'], $act);
+                $enPrep = $act - $listas;
+                $unit = (float)$p['precio_unitario'];
+                $void = $act === 0 && $pend === 0 && $canc > 0;
+                $enviado = (int)$p['confirmado'] === 1;
+
+                // Orden cancelada: separar lo cancelado antes de lo que cayó con la orden
+                $foto = $cx['lineas'][(int)$p['id']] ?? null;
+                $antes = $cancelada && $foto ? min((int)$foto['cancelado_antes'], $cant) : ($cancelada ? 0 : null);
+                $conOrden = $cancelada ? $cant - $antes : 0;
+                $prepPerdidas = $cancelada ? min((int)$p['preparado'], $conOrden) : 0;
+                if ($foto) { $unit = (float)$foto['precio']; }
+
+                if ($cancelada && $conOrden === 0) { $badge = ['Cancelado antes', 'neutral', 'bi-slash-circle']; }
+                elseif ($cancelada) { $badge = [$foto ? 'Cancelado con la orden' : 'Cancelado', 'danger', 'bi-x-octagon']; }
+                elseif ($void) { $badge = ['Cancelado', 'danger', 'bi-slash-circle']; }
+                elseif ($pend > 0) { $badge = ['PIN pendiente', 'warning', 'bi-hourglass-split']; }
+                elseif ($abierta && !$enviado) { $badge = ['Sin enviar', 'neutral', 'bi-pencil']; }
+                elseif ($abierta && $act > 0 && $listas >= $act) { $badge = ['Listo', 'success', 'bi-check2']; }
+                elseif ($abierta && $listas > 0) { $badge = [$listas . '/' . $act . ' listos', 'info', 'bi-fire']; }
+                elseif ($abierta) { $badge = ['En preparación', 'neutral', 'bi-fire']; }
+                else { $badge = null; }
+
+                // En órdenes cobradas la barra solo aporta si hubo cancelaciones
+                $mostrarBarra = $cancelada ? ($antes > 0 || $prepPerdidas > 0 || ($foto && (int)$foto['pendiente'] > 0)) : ($canc > 0 || $pend > 0 || ($abierta && $cant > 1));
+            ?>
+              <li class="od-item<?= ($void || $cancelada) ? ' is-void' : '' ?>">
+                <span class="od-qty"><?= $cant ?>×</span>
+
+                <div class="od-item-main">
+                  <div class="od-item-top">
+                    <strong><?= $e($p['nombre']) ?></strong>
+                    <?php if ($badge): ?>
+                      <span class="ui-badge ui-badge--<?= $badge[1] ?>"><i class="bi <?= $badge[2] ?>"></i> <?= $badge[0] ?></span>
+                    <?php endif; ?>
+                  </div>
+
+                  <?php if (!empty($p['variedades'])): ?>
+                    <div class="od-mods">
+                      <?php foreach ($p['variedades'] as $v): ?>
+                        <span class="od-mod">
+                          <span><?= $e($v['grupo_nombre']) ?>:</span> <?= $e($v['opcion_nombre']) ?>
+                          <?php if ((float)$v['precio_adicional'] > 0): ?><em>+<?= $money($v['precio_adicional']) ?></em><?php endif; ?>
+                        </span>
+                      <?php endforeach; ?>
+                    </div>
+                  <?php endif; ?>
+
+                  <?php if ($p['nota_adicional'] !== ''): ?>
+                    <p class="od-note"><i class="bi bi-chat-left-text"></i> <?= $e($p['nota_adicional']) ?></p>
+                  <?php endif; ?>
+
+                  <?php if ($mostrarBarra): ?>
+                    <?php if ($cancelada): ?>
+                    <div class="od-units" aria-label="Estado de las unidades al cancelar">
+                      <div class="cx-bar">
+                        <?php if ($prepPerdidas): ?><span class="cx-seg is-pending" style="flex:<?= $prepPerdidas ?>"></span><?php endif; ?>
+                        <?php if ($conOrden - $prepPerdidas): ?><span class="cx-seg is-cancel" style="flex:<?= $conOrden - $prepPerdidas ?>"></span><?php endif; ?>
+                        <?php if ($antes): ?><span class="cx-seg is-before" style="flex:<?= $antes ?>"></span><?php endif; ?>
+                      </div>
+                      <div class="od-legend">
+                        <?php if ($prepPerdidas): ?><span class="cx-legend is-pending"><i></i><?= $prepPerdidas ?> ya preparada<?= $prepPerdidas === 1 ? '' : 's' ?> (merma)</span><?php endif; ?>
+                        <?php if ($conOrden - $prepPerdidas): ?><span class="cx-legend is-cancel"><i></i><?= $conOrden - $prepPerdidas ?> sin preparar</span><?php endif; ?>
+                        <?php if ($antes): ?><span class="cx-legend is-before"><i></i><?= $antes ?> cancelada<?= $antes === 1 ? '' : 's' ?> antes</span><?php endif; ?>
+                        <?php if ($foto && (int)$foto['pendiente'] > 0): ?><span class="cx-legend is-pending"><i></i><?= (int)$foto['pendiente'] ?> esperaba<?= (int)$foto['pendiente'] === 1 ? '' : 'n' ?> PIN</span><?php endif; ?>
+                      </div>
+                    </div>
+                    <?php else: ?>
+                    <div class="od-units" aria-label="Estado de las unidades">
+                      <div class="cx-bar">
+                        <?php if ($abierta): ?>
+                          <?php if ($listas): ?><span class="cx-seg is-ready" style="flex:<?= $listas ?>"></span><?php endif; ?>
+                          <?php if ($enPrep): ?><span class="cx-seg is-free" style="flex:<?= $enPrep ?>"></span><?php endif; ?>
+                        <?php elseif ($act): ?>
+                          <span class="cx-seg is-ready" style="flex:<?= $act ?>"></span>
+                        <?php endif; ?>
+                        <?php if ($pend): ?><span class="cx-seg is-pending" style="flex:<?= $pend ?>"></span><?php endif; ?>
+                        <?php if ($canc): ?><span class="cx-seg is-cancel" style="flex:<?= $canc ?>"></span><?php endif; ?>
+                      </div>
+                      <div class="od-legend">
+                        <?php if ($abierta): ?>
+                          <?php if ($listas): ?><span class="cx-legend is-ready"><i></i><?= $listas ?> lista<?= $listas === 1 ? '' : 's' ?></span><?php endif; ?>
+                          <?php if ($enPrep): ?><span class="cx-legend is-free"><i></i><?= $enPrep ?> <?= $enviado ? 'en preparación' : 'sin enviar' ?></span><?php endif; ?>
+                        <?php elseif ($act): ?>
+                          <span class="cx-legend is-ready"><i></i><?= $act ?> cobrada<?= $act === 1 ? '' : 's' ?></span>
+                        <?php endif; ?>
+                        <?php if ($pend): ?><span class="cx-legend is-pending"><i></i><?= $pend ?> esperando PIN</span><?php endif; ?>
+                        <?php if ($canc): ?><span class="cx-legend is-cancel"><i></i><?= $canc ?> cancelada<?= $canc === 1 ? '' : 's' ?></span><?php endif; ?>
+                      </div>
+                    </div>
+                    <?php endif; ?>
+                  <?php endif; ?>
+                </div>
+
+                <div class="od-item-amt">
+                  <?php if ($cancelada): ?>
+                  <strong><s><?= $money($unit * $conOrden) ?></s></strong>
+                  <small><?= $money($unit) ?> c/u</small>
+                  <?php if ($antes): ?><small><?= $money($unit * $antes) ?> cancelado antes</small><?php endif; ?>
+                  <?php else: ?>
+                  <strong><?= $money($unit * $act) ?></strong>
+                  <small><?= $money($unit) ?> c/u</small>
+                  <?php if ($canc): ?><small class="od-t-danger"><s><?= $money($unit * $canc) ?></s> cancelado</small><?php endif; ?>
+                  <?php if ($pend): ?><small class="od-t-warning"><?= $money($unit * $pend) ?> en revisión</small><?php endif; ?>
+                  <?php endif; ?>
+                </div>
+              </li>
+            <?php endforeach; ?>
+          </ul>
+        <?php endif; ?>
+      </section>
+
+      <!-- Pagos de cuenta dividida -->
+      <?php if ($pagos):
+          $pagado = array_sum(array_map(static fn($x) => (float)$x['monto'], $pagos));
+      ?>
+        <section class="ui-card">
+          <div class="ui-card-header">
+            <h2><i class="bi bi-people"></i> Pagos de la cuenta dividida</h2>
+            <small><?= $money($pagado) ?> pagado de <?= $money($total) ?></small>
+          </div>
+          <div class="ui-table-wrap">
+            <table class="ui-table ui-table--stack">
+              <thead>
+                <tr>
+                  <th>Pago</th>
+                  <th>Método</th>
+                  <th class="is-num">Monto</th>
+                  <th class="is-num">Recibido</th>
+                  <th class="is-num">Cambio</th>
+                  <th>Registró</th>
+                  <th>Hora</th>
+                </tr>
+              </thead>
+              <tbody>
+                <?php foreach ($pagos as $pg):
+                    $efectivo = $pg['metodo_pago'] === 'efectivo' && $pg['dinero_recibido'] !== null;
+                ?>
+                  <tr>
+                    <td data-label="Pago" class="is-strong">#<?= (int)$pg['numero_pago'] ?></td>
+                    <td data-label="Método"><?= $e(textoMetodoPago($pg['metodo_pago'])) ?></td>
+                    <td data-label="Monto" class="is-num is-strong"><?= $money($pg['monto']) ?></td>
+                    <td data-label="Recibido" class="is-num is-muted"><?= $efectivo ? $money($pg['dinero_recibido']) : '—' ?></td>
+                    <td data-label="Cambio" class="is-num is-muted"><?= $efectivo ? $money($pg['cambio']) : '—' ?></td>
+                    <td data-label="Registró"><?= $e($pg['usuario_nombre'] ?? '—') ?></td>
+                    <td data-label="Hora" class="is-muted"><?= date('H:i', strtotime($pg['pagado_en'])) ?></td>
+                  </tr>
+                <?php endforeach; ?>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      <?php endif; ?>
     </div>
-    <?php endif; ?>
-    
-    <div class="border-t border-dark-700/50 pt-4">
-      <div class="flex justify-between items-center">
-        <span class="text-xl font-bold text-white">Total:</span>
-        <span class="text-2xl font-bold bg-gradient-to-r from-green-400 to-emerald-400 bg-clip-text text-transparent">
-          $<?= number_format($total, 2) ?>
-        </span>
-      </div>
-      <div class="text-xs text-gray-500 mt-1 text-right">
-        (<?= $productos_activos ?> producto(s) activo(s)<?= $productos_cancelados > 0 ? ', ' . $productos_cancelados . ' cancelado(s)' : '' ?>)
-      </div>
-    </div>
+
+    <aside class="od-col od-side">
+
+      <!-- Resumen -->
+      <section class="ui-card">
+        <div class="ui-card-header"><h2><i class="bi bi-calculator"></i> Resumen</h2></div>
+        <div class="ui-card-body">
+          <?php if ($sinDatos): ?>
+          <dl class="ui-kv od-kv">
+            <div class="is-total od-kv-zero"><dt>Cobrado</dt><dd><?= $money(0) ?></dd></div>
+          </dl>
+          <p class="od-aside-note"><i class="bi bi-question-octagon"></i> No se conserva el importe ni los productos de esta orden.</p>
+          <?php elseif ($cancelada): ?>
+          <dl class="ui-kv od-kv">
+            <?php if ($productos): ?><div><dt>Valor de lo pedido</dt><dd><?= $money($cxValor) ?></dd></div><?php endif; ?>
+            <?php if ($cxAntes > 0): ?><div><dt>Cancelado antes</dt><dd>−<?= $money($cxAntes) ?></dd></div><?php endif; ?>
+            <div class="od-kv-void"><dt><i class="bi bi-x-octagon"></i> Cancelado con la orden</dt><dd>−<?= $money($cxConOrden) ?></dd></div>
+            <div class="is-total od-kv-zero"><dt>Cobrado</dt><dd><?= $money(0) ?></dd></div>
+          </dl>
+          <?php else: ?>
+          <dl class="ui-kv od-kv">
+            <div><dt>Subtotal</dt><dd><?= $money($detalle['subtotal']) ?></dd></div>
+            <?php if ($detalle['descuento_promos'] > 0): ?>
+              <div class="od-kv-promo"><dt><i class="bi bi-stars"></i> Promociones</dt><dd>−<?= $money($detalle['descuento_promos']) ?></dd></div>
+            <?php endif; ?>
+            <?php if ($detalle['descuento_pct'] > 0): ?>
+              <div class="od-kv-manual"><dt><i class="bi bi-percent"></i> Descuento manual (<?= $pctTxt ?>%)</dt><dd>−<?= $money($detalle['descuento_pct']) ?></dd></div>
+            <?php endif; ?>
+            <?php if ($detalle['ajuste'] > 0): ?>
+              <div><dt>Otros ajustes</dt><dd>−<?= $money($detalle['ajuste']) ?></dd></div>
+            <?php endif; ?>
+            <div class="is-total"><dt>Total</dt><dd><?= $money($total) ?></dd></div>
+          </dl>
+          <?php endif; ?>
+          <?php if (!$cancelada && $detalle['total_cancelado'] > 0): ?>
+            <p class="od-aside-note"><i class="bi bi-info-circle"></i> Los <?= $money($detalle['total_cancelado']) ?> de productos cancelados no se cobran y ya están fuera del subtotal.</p>
+          <?php endif; ?>
+        </div>
+      </section>
+
+      <!-- Promociones -->
+      <?php if ($promos): ?>
+        <section class="ui-card">
+          <div class="ui-card-header">
+            <h2><i class="bi bi-stars"></i> Promociones</h2>
+            <small>Ahorro −<?= $money($detalle['descuento_promos']) ?></small>
+          </div>
+          <ul class="od-promos">
+            <?php foreach ($promos as $pr): ?>
+              <li>
+                <div>
+                  <strong><?= $e($pr['nombre_promocion']) ?></strong>
+                  <small><?= $e(textoTipoPromocion($pr)) ?> · <?= $fecha($pr['aplicada_en']) ?></small>
+                </div>
+                <span>−<?= $money($pr['descuento_aplicado']) ?></span>
+              </li>
+            <?php endforeach; ?>
+          </ul>
+        </section>
+      <?php endif; ?>
+
+      <!-- Bitácora (solo administrador) -->
+      <?php if ($esAdmin): ?>
+        <section class="ui-card">
+          <div class="ui-card-header">
+            <h2><i class="bi bi-clock-history"></i> Actividad</h2>
+            <small>Solo administrador</small>
+          </div>
+          <?php if (!$historial): ?>
+            <div class="ui-empty"><i class="bi bi-journal"></i> Sin movimientos registrados.</div>
+          <?php else: ?>
+            <ol class="od-timeline">
+              <?php foreach ($historial as $h):
+                  [$lbl, $ico, $tone] = $acciones[$h['accion']] ?? [ucfirst(strtolower(str_replace('_', ' ', $h['accion']))), 'bi-dot', 'neutral'];
+              ?>
+                <li class="od-ev od-ev--<?= $tone ?>">
+                  <span class="od-ev-dot"><i class="bi <?= $ico ?>"></i></span>
+                  <div class="od-ev-body">
+                    <div class="od-ev-top">
+                      <strong><?= $e($lbl) ?></strong>
+                      <time datetime="<?= $e($h['fecha_accion']) ?>"><?= date('d/m H:i', strtotime($h['fecha_accion'])) ?></time>
+                    </div>
+                    <?php if (!empty($h['detalle'])): ?><p><?= $e($h['detalle']) ?></p><?php endif; ?>
+                    <?php if (!empty($h['usuario'])): ?><small><i class="bi bi-person"></i> <?= $e($h['usuario']) ?></small><?php endif; ?>
+                  </div>
+                </li>
+              <?php endforeach; ?>
+            </ol>
+          <?php endif; ?>
+        </section>
+      <?php endif; ?>
+    </aside>
   </div>
 </div>

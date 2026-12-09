@@ -27,6 +27,7 @@ function obtenerDetalleOrden(PDO $pdo, int $orden_id): ?array
                COALESCE(op.pendiente_cancelacion, 0) AS pendiente_cancelacion,
                COALESCE(op.item_index, 1) AS item_index,
                COALESCE(op.nota_adicional, '') AS nota_adicional,
+               COALESCE(op.confirmado, 1) AS confirmado,
                op.producto_id, p.precio
         FROM orden_productos op
         JOIN productos p ON op.producto_id = p.id
@@ -135,6 +136,28 @@ function obtenerDetalleOrden(PDO $pdo, int $orden_id): ?array
         'ajuste' => $ajuste,
         'total' => $total,
     ];
+}
+
+/**
+ * Bitácora de la orden (historial_ordenes), de la más antigua a la más reciente.
+ */
+function obtenerHistorialOrden(PDO $pdo, int $orden_id, int $limit = 100): array
+{
+    try {
+        $stmt = $pdo->prepare("
+            SELECT h.accion, h.detalle, h.fecha_accion,
+                   COALESCE(u.nombre_completo, u.username) AS usuario
+            FROM historial_ordenes h
+            LEFT JOIN usuarios u ON u.id = h.usuario_id
+            WHERE h.orden_id = ? AND h.accion <> 'ORDEN_CANCELADA_DETALLE'
+            ORDER BY h.fecha_accion ASC, h.id ASC
+            LIMIT " . max(1, min(500, $limit)));
+        $stmt->execute([$orden_id]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) {
+        error_log('[orden_detalle] historial: ' . $e->getMessage());
+        return [];
+    }
 }
 
 function textoTipoPromocion(array $promo): string

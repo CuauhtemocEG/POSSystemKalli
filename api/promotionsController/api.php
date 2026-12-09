@@ -1,10 +1,22 @@
 <?php
-require_once '../../conexion.php';
+require_once __DIR__ . '/../../auth-check.php';   // sesión obligatoria (antes era público)
+require_once __DIR__ . '/../../conexion.php';
 header('Content-Type: application/json');
 
 $pdo = conexion();
 
 $action = $_GET['action'] ?? $_POST['action'] ?? 'list';
+
+// Permisos por acción (módulo "promociones")
+$permisoRequerido = [
+    'list' => 'ver', 'get' => 'ver', 'calcular' => 'ver',
+    'create' => 'crear', 'update' => 'editar', 'toggle' => 'editar', 'delete' => 'eliminar',
+][$action] ?? 'ver';
+if (!hasPermission('promociones', $permisoRequerido)) {
+    http_response_code(403);
+    echo json_encode(['status' => 'error', 'msg' => 'No tienes permiso para esta acción']);
+    exit;
+}
 
 switch ($action) {
     case 'list':

@@ -1,30 +1,38 @@
-const CACHE_NAME = 'kalli-pos-v1.0.0';
-const STATIC_CACHE = 'static-v1.0.0';
-const DYNAMIC_CACHE = 'dynamic-v1.0.0';
 
-// Archivos estáticos que se cachean inmediatamente
+// Ruta base derivada de la ubicación del propio service worker (p. ej. "/POSSystemKalli/").
+// Así la PWA funciona en cualquier carpeta o dominio configurado en APP_URL.
+const BASE = self.location.pathname.replace(/sw\.js$/, '');
+
+const CACHE_NAME = 'kalli-pos-v2.0.0';
+const STATIC_CACHE = 'static-v2.0.0';
+const DYNAMIC_CACHE = 'dynamic-v2.0.0';
+
+// Archivos locales que se precargan (si uno da 404 la instalación falla).
+// Todo es local: la app no depende de internet.
 const STATIC_ASSETS = [
-  '/POSSystemKalli/',
-  '/POSSystemKalli/index.php',
-  '/POSSystemKalli/login.php',
-  '/POSSystemKalli/views/header.php',
-  '/POSSystemKalli/views/navbar.php',
-  '/POSSystemKalli/js/auth.js',
-  '/POSSystemKalli/js/pos.js',
-  '/POSSystemKalli/assets/css/bar.css',
-  // CDN assets importantes
-  'https://cdn.tailwindcss.com',
-  'https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800;900&family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap',
-  'https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css',
-  'https://cdn.jsdelivr.net/npm/sweetalert2@11'
+  BASE + 'offline.html',
+  BASE + 'js/auth.js',
+  BASE + 'js/pwa.js',
+  BASE + 'assets/css/tokens.css',
+  BASE + 'assets/css/layout.css',
+  BASE + 'assets/css/navbar.css',
+  BASE + 'assets/css/components.css',
+  BASE + 'assets/css/frontend-views.css',
+  BASE + 'assets/vendor/tailwind/tailwind.css',
+  BASE + 'assets/vendor/fonts/fonts.css',
+  BASE + 'assets/vendor/fonts/montserrat-latin-wght-normal.woff2',
+  BASE + 'assets/vendor/fonts/inter-latin-wght-normal.woff2',
+  BASE + 'assets/vendor/bootstrap-icons/bootstrap-icons.min.css',
+  BASE + 'assets/vendor/bootstrap-icons/fonts/bootstrap-icons.woff2',
+  BASE + 'assets/vendor/sweetalert2/sweetalert2.all.min.js'
 ];
 
 // Archivos que se cachean dinámicamente
 const DYNAMIC_ASSETS = [
-  '/POSSystemKalli/views/',
-  '/POSSystemKalli/api/',
-  '/POSSystemKalli/controllers/',
-  '/POSSystemKalli/assets/img/'
+  BASE + 'views/',
+  BASE + 'api/',
+  BASE + 'controllers/',
+  BASE + 'assets/img/'
 ];
 
 // Install event - Cachear archivos estáticos
@@ -126,7 +134,7 @@ async function networkFirst(request) {
   }
 
   if ((request.headers.get('accept') || '').includes('text/html')) {
-    return caches.match('/POSSystemKalli/offline.html') ||
+    return caches.match(BASE + 'offline.html') ||
       new Response('App offline. Revisa tu conexión.', {
         status: 503,
         statusText: 'Service Unavailable'
@@ -162,7 +170,7 @@ async function cacheFirst(request) {
     console.error('❌ Fetch error:', error);
     
     if ((request.headers.get('accept') || '').includes('text/html')) {
-      return caches.match('/POSSystemKalli/offline.html') || 
+      return caches.match(BASE + 'offline.html') || 
              new Response('App offline. Revisa tu conexión.', {
                status: 503,
                statusText: 'Service Unavailable'
@@ -249,8 +257,8 @@ async function doBackgroundSync() {
 self.addEventListener('push', event => {
   const options = {
     body: event.data ? event.data.text() : 'Nueva notificación de POS',
-    icon: '/POSSystemKalli/assets/icons/icon-192x192.png',
-    badge: '/POSSystemKalli/assets/icons/badge-72x72.png',
+    icon: BASE + 'assets/icons/icon-192x192.png',
+    badge: BASE + 'assets/icons/badge-72x72.png',
     vibrate: [100, 50, 100],
     data: {
       dateOfArrival: Date.now(),
@@ -260,12 +268,12 @@ self.addEventListener('push', event => {
       {
         action: 'explore',
         title: 'Ver',
-        icon: '/POSSystemKalli/assets/icons/checkmark.png'
+        icon: BASE + 'assets/icons/checkmark.png'
       },
       {
         action: 'close',
         title: 'Cerrar',
-        icon: '/POSSystemKalli/assets/icons/xmark.png'
+        icon: BASE + 'assets/icons/xmark.png'
       }
     ]
   };
@@ -281,7 +289,7 @@ self.addEventListener('notificationclick', event => {
   
   if (event.action === 'explore') {
     event.waitUntil(
-      clients.openWindow('/POSSystemKalli/')
+      clients.openWindow(BASE)
     );
   }
 });

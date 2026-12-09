@@ -1,0 +1,12 @@
+{
+  "name": "kalli-jaguar-pos",
+  "private": true,
+  "description": "Herramientas de front-end de Kalli Jaguar POS (solo para desarrollo)",
+  "scripts": {
+    "build:css": "tailwindcss -c tailwind.config.js -i assets/css/tailwind.input.css -o assets/vendor/tailwind/tailwind.css --minify",
+    "watch:css": "tailwindcss -c tailwind.config.js -i assets/css/tailwind.input.css -o assets/vendor/tailwind/tailwind.css --watch"
+  },
+  "devDependencies": {
+    "tailwindcss": "3.4.17"
+  }
+}

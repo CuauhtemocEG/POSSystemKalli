@@ -1,0 +1,393 @@
+/**
+ * theme-gray-professional.css
+ * Tema profesional gris unificado para POSSystemKalli
+ * Aplicable a todas las vistas
+ * 
+ * Color Palette (Grises profesionales):
+ * - Fondo: #1a1a1a (casi negro)
+ * - Panel: #2a2a2a (gris oscuro)
+ * - Accento: #3a3a3a (gris más claro)
+ * - Texto: #e0e0e0 (gris claro)
+ * - Primario: #4a7c8a (azul marino)
+ * - Secundario: #7a9aa8 (azul gris)
+ */
+
+:root {
+  /* Colores base - Grises profesionales */
+  --primary-bg: #1a1a1a;
+  --secondary-bg: #2a2a2a;
+  --tertiary-bg: #3a3a3a;
+  --quaternary-bg: #4a4a4a;
+  
+  /* Texto */
+  --text-primary: #e0e0e0;
+  --text-secondary: #b0b0b0;
+  --text-muted: #808080;
+  
+  /* Acentos - Azul marino profesional */
+  --accent-primary: #4a7c8a;
+  --accent-secondary: #7a9aa8;
+  --accent-light: #a0bac8;
+  
+  /* Bordes */
+  --border-primary: #3a3a3a;
+  --border-secondary: #4a4a4a;
+  
+  /* Estados */
+  --success-color: #6b9b8a;
+  --warning-color: #b8956a;
+  --error-color: #a8696a;
+  --info-color: #4a7c8a;
+}
+
+/* Reset y base */
+body, html {
+  background-color: var(--primary-bg) !important;
+  color: var(--text-primary) !important;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+/* Contenedores principales */
+.container, .container-fluid {
+  background-color: var(--primary-bg);
+}
+
+/* Cards - Estilo profesional gris */
+.card {
+  background-color: var(--secondary-bg) !important;
+  border: 1px solid var(--border-primary) !important;
+  border-radius: 8px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+  transition: all 0.3s ease;
+  color: var(--text-primary);
+}
+
+.card:hover {
+  background-color: var(--tertiary-bg) !important;
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.4);
+  transform: translateY(-2px);
+}
+
+.card-header {
+  background-color: var(--tertiary-bg) !important;
+  border-bottom: 1px solid var(--border-secondary) !important;
+  color: var(--text-primary);
+}
+
+.card-body {
+  color: var(--text-primary);
+}
+
+/* Tablas */
+.table {
+  color: var(--text-primary);
+  border-color: var(--border-primary);
+}
+
+.table thead {
+  background-color: var(--tertiary-bg);
+  border-bottom: 2px solid var(--accent-primary);
+}
+
+.table thead th {
+  color: var(--accent-secondary);
+  font-weight: 600;
+  border-color: var(--border-secondary);
+}
+
+.table tbody tr {
+  border-color: var(--border-primary);
+  transition: background-color 0.2s ease;
+}
+
+.table tbody tr:hover {
+  background-color: var(--tertiary-bg);
+}
+
+.table tbody td {
+  color: var(--text-primary);
+  border-color: var(--border-primary);
+}
+
+/* Formularios */
+.form-control {
+  background-color: var(--secondary-bg) !important;
+  border: 1px solid var(--border-secondary) !important;
+  color: var(--text-primary) !important;
+  border-radius: 6px;
+}
+
+.form-control::placeholder {
+  color: var(--text-muted);
+}
+
+.form-control:focus {
+  background-color: var(--tertiary-bg) !important;
+  border-color: var(--accent-primary) !important;
+  box-shadow: 0 0 0 3px rgba(74, 124, 138, 0.1);
+  color: var(--text-primary) !important;
+}
+
+.form-select {
+  background-color: var(--secondary-bg) !important;
+  border: 1px solid var(--border-secondary) !important;
+  color: var(--text-primary) !important;
+}
+
+.form-select:focus {
+  border-color: var(--accent-primary) !important;
+  box-shadow: 0 0 0 3px rgba(74, 124, 138, 0.1);
+}
+
+/* Labels */
+.form-label {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+/* Botones */
+.btn {
+  border-radius: 6px;
+  font-weight: 500;
+  transition: all 0.3s ease;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  font-size: 0.875rem;
+}
+
+.btn-primary, .btn-info {
+  background-color: var(--accent-primary) !important;
+  border-color: var(--accent-primary) !important;
+  color: white !important;
+}
+
+.btn-primary:hover, .btn-info:hover {
+  background-color: var(--accent-secondary) !important;
+  border-color: var(--accent-secondary) !important;
+  box-shadow: 0 4px 8px rgba(74, 124, 138, 0.3);
+}
+
+.btn-secondary {
+  background-color: var(--tertiary-bg) !important;
+  border-color: var(--border-secondary) !important;
+  color: var(--text-primary) !important;
+}
+
+.btn-secondary:hover {
+  background-color: var(--quaternary-bg) !important;
+  border-color: var(--accent-primary) !important;
+}
+
+.btn-outline-secondary {
+  color: var(--text-secondary) !important;
+  border-color: var(--border-secondary) !important;
+}
+
+.btn-outline-secondary:hover {
+  background-color: var(--tertiary-bg) !important;
+  border-color: var(--accent-primary) !important;
+  color: var(--accent-primary) !important;
+}
+
+.btn-success {
+  background-color: var(--success-color) !important;
+  border-color: var(--success-color) !important;
+}
+
+.btn-success:hover {
+  background-color: #5a8b7a !important;
+}
+
+.btn-danger, .btn-warning {
+  background-color: var(--error-color) !important;
+  border-color: var(--error-color) !important;
+}
+
+.btn-danger:hover, .btn-warning:hover {
+  background-color: #985a5a !important;
+}
+
+/* Alert */
+.alert {
+  border-radius: 6px;
+  border: 1px solid;
+}
+
+.alert-info {
+  background-color: rgba(74, 124, 138, 0.15) !important;
+  border-color: var(--accent-primary) !important;
+  color: var(--accent-light) !important;
+}
+
+.alert-warning {
+  background-color: rgba(184, 149, 106, 0.15) !important;
+  border-color: var(--warning-color) !important;
+  color: #d4b896 !important;
+}
+
+.alert-danger {
+  background-color: rgba(168, 105, 106, 0.15) !important;
+  border-color: var(--error-color) !important;
+  color: #d4a0a1 !important;
+}
+
+.alert-success {
+  background-color: rgba(107, 155, 138, 0.15) !important;
+  border-color: var(--success-color) !important;
+  color: #9bcbb4 !important;
+}
+
+/* Badge */
+.badge {
+  font-size: 0.75rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: 4px;
+  font-weight: 600;
+}
+
+.badge-info {
+  background-color: rgba(74, 124, 138, 0.3);
+  color: var(--accent-light);
+}
+
+.badge-success {
+  background-color: rgba(107, 155, 138, 0.3);
+  color: #9bcbb4;
+}
+
+.badge-warning {
+  background-color: rgba(184, 149, 106, 0.3);
+  color: #d4b896;
+}
+
+.badge-danger {
+  background-color: rgba(168, 105, 106, 0.3);
+  color: #d4a0a1;
+}
+
+/* Scroll bars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--secondary-bg);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--tertiary-bg);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--accent-primary);
+}
+
+/* Links */
+a {
+  color: var(--accent-secondary);
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+a:hover {
+  color: var(--accent-light);
+  text-decoration: underline;
+}
+
+/* Modal */
+.modal-content {
+  background-color: var(--secondary-bg) !important;
+  border: 1px solid var(--border-primary) !important;
+  color: var(--text-primary);
+}
+
+.modal-header {
+  background-color: var(--tertiary-bg) !important;
+  border-bottom: 1px solid var(--border-secondary) !important;
+  color: var(--text-primary);
+}
+
+.modal-body {
+  color: var(--text-primary);
+}
+
+.modal-footer {
+  background-color: var(--secondary-bg) !important;
+  border-top: 1px solid var(--border-secondary) !important;
+}
+
+.btn-close {
+  filter: brightness(0.8);
+}
+
+/* Text utilities */
+.text-muted {
+  color: var(--text-muted) !important;
+}
+
+.text-secondary {
+  color: var(--text-secondary) !important;
+}
+
+/* Border utilities */
+.border {
+  border-color: var(--border-primary) !important;
+}
+
+.border-top, .border-bottom, .border-start, .border-end {
+  border-color: var(--border-primary) !important;
+}
+
+/* Separadores */
+hr {
+  border-color: var(--border-secondary);
+  opacity: 0.5;
+}
+
+/* Clearfix para layouts */
+.clearfix::after {
+  content: "";
+  display: table;
+  clear: both;
+}
+
+/* Utilidades de padding y margin */
+.bg-light {
+  background-color: var(--secondary-bg) !important;
+}
+
+.bg-dark {
+  background-color: var(--primary-bg) !important;
+}
+
+/* Responsive utilities */
+@media (max-width: 768px) {
+  .card {
+    margin-bottom: 1rem;
+  }
+  
+  .btn {
+    padding: 0.5rem 1rem;
+    font-size: 0.8rem;
+  }
+}
+
+/* Print styles */
+@media print {
+  body {
+    background-color: white !important;
+    color: black !important;
+  }
+  
+  .card {
+    background-color: white !important;
+    border: 1px solid #ddd !important;
+    color: black;
+  }
+  
+  .btn, .navbar {
+    display: none !important;
+  }
+}

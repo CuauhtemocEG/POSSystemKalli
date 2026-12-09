@@ -4,205 +4,78 @@ header('Cache-Control: post-check=0, pre-check=0', false);
 header('Pragma: no-cache');
 header('Expires: Sat, 26 Jul 1997 05:00:00 GMT');
 
-// Verificar autenticación
-require_once 'auth-check.php';
-
-// Conexión a base de datos global
-require_once 'conexion.php';
+// Autenticación (carga config.php + .env y la conexión)
+require_once __DIR__ . '/auth-check.php';
+require_once __DIR__ . '/conexion.php';
 $pdo = conexion();
 
-$page = $_GET['page'] ?? 'mesas';
 $userInfo = getUserInfo();
 
-$kioskPages = ['mesa'];
-$isKioskMode = in_array($page, $kioskPages);
+/**
+ * Tabla de rutas: page => [vista, permisos aceptados (cualquiera basta)]
+ * Para agregar una pantalla nueva basta con registrar aquí su vista y permiso.
+ */
+$routes = [
+    'mesas'          => ['view' => 'mesas',          'can' => [['mesas', 'ver']]],
+    'mesa'           => ['view' => 'mesa',           'can' => [['ordenes', 'crear'], ['ordenes', 'ver']], 'kiosk' => true],
+    'ordenes'        => ['view' => 'ordenes',        'can' => [['ordenes', 'ver']]],
+    'orden_detalle'  => ['view' => 'orden_detalle',  'can' => [['ordenes', 'ver']]],
+    'cocina'         => ['view' => 'cocina',         'can' => [['cocina', 'ver']]],
+    'bar'            => ['view' => 'bar',            'can' => [['bar', 'ver']]],
+    'desayunos'      => ['view' => 'desayunos',      'can' => [['desayunos', 'ver']]],
+    'productos'      => ['view' => 'productos',      'can' => [['productos', 'ver']]],
+    'promociones'    => ['view' => 'promociones',    'can' => [['promociones', 'ver']]],
+    'reportes'       => ['view' => 'reportes',       'can' => [['reportes', 'ver']]],
+    'usuarios'       => ['view' => 'usuarios',       'can' => [['usuarios', 'ver']]],
+    'configuracion'  => ['view' => 'configuracion',  'can' => [['configuracion', 'ver']]],
+    'autorizaciones' => ['view' => 'autorizaciones', 'can' => [['configuracion', 'ver']]],
+    'error-403'      => ['view' => 'error-403',      'can' => []],
+];
 
-// Verificar permisos por página
-switch ($page) {
-    case 'usuarios':
-        if (!hasPermission('usuarios', 'ver')) {
-            $page = 'error-403';
+// URLs antiguas que se mantienen por compatibilidad
+$aliases = [
+    'reportes_v2'      => 'reportes',
+    'ordenes_v2'       => 'ordenes',
+    'orden_detalle_v2' => 'orden_detalle',
+    'detalleOrder'     => 'orden_detalle',
+];
+
+$canAccess = static function (array $route): bool {
+    if (empty($route['can'])) {
+        return true;
+    }
+    foreach ($route['can'] as [$module, $action]) {
+        if (hasPermission($module, $action)) {
+            return true;
         }
-        break;
-    case 'productos':
-        if (!hasPermission('productos', 'ver')) {
-            $page = 'error-403';
+    }
+    return false;
+};
+
+$requested = $_GET['page'] ?? null;
+$requested = $aliases[$requested] ?? $requested;
+
+if ($requested === null || !isset($routes[$requested])) {
+    // Sin página (o desconocida): primera pantalla permitida para el rol del usuario
+    $page = 'error-403';
+    foreach (['mesas', 'cocina', 'bar', 'desayunos', 'ordenes', 'reportes', 'productos', 'configuracion'] as $candidate) {
+        if ($canAccess($routes[$candidate])) {
+            $page = $candidate;
+            break;
         }
-        break;
-    case 'promociones':
-        if (!hasPermission('promociones', 'ver')) {
-            $page = 'error-403';
-        }
-    case 'ordenes':
-        if (!hasPermission('ordenes', 'ver')) {
-            $page = 'error-403';
-        }
-        break;
-    case 'cocina':
-        if (!hasPermission('cocina', 'ver')) {
-            $page = 'error-403';
-        }
-        break;
-    case 'bar':
-        if (!hasPermission('bar', 'ver')) {
-            $page = 'error-403';
-        }
-        break;
-    case 'desayunos':
-        if (!hasPermission('desayunos', 'ver')) {
-            $page = 'error-403';
-        }
-        break;
-    case 'mesas':
-        if (!hasPermission('mesas', 'ver')) {
-            $page = 'error-403';
-        }
-        break;
-    case 'reportes':
-        if (!hasPermission('reportes', 'ver')) {
-            $page = 'error-403';
-        }
-        break;
-    case 'configuracion':
-        if (!hasPermission('configuracion', 'ver')) {
-            $page = 'error-403';
-        }
-        break;
-    case 'autorizaciones':
-        if (!hasPermission('configuracion', 'ver')) {
-            $page = 'error-403';
-        }
-        break;
+    }
+} else {
+    $page = $canAccess($routes[$requested]) ? $requested : 'error-403';
 }
 
-include 'views/header.php';
+$route = $routes[$page];
+$isKioskMode = !empty($route['kiosk']);
+
+include __DIR__ . '/views/header.php';
 ?>
 
 <div class="app-view-shell app-view-<?= htmlspecialchars($page) ?> <?= $isKioskMode ? 'is-kiosk' : '' ?>">
-<?php
-switch ($page) {
-    case 'mesas':
-        if (hasPermission('mesas', 'ver')) {
-            include 'views/mesas.php';
-        } else {
-            include 'views/error-403.php';
-        }
-        break;
-    case 'mesa':
-        if (hasPermission('ordenes', 'crear') || hasPermission('ordenes', 'ver')) {
-            include 'views/mesa.php';
-        } else {
-            include 'views/error-403.php';
-        }
-        break;
-    case 'productos':
-        if (hasPermission('productos', 'ver')) {
-            include 'views/productos.php';
-        } else {
-            include 'views/error-403.php';
-        }
-        break;
-    case 'promociones':
-        if (hasPermission('promociones', 'ver')) {
-            include 'views/promociones.php';
-        } else {
-            include 'views/error-403.php';
-        }
-        break;
-    case 'cocina':
-        if (hasPermission('cocina', 'ver')) {
-            include 'views/cocina.php';
-        } else {
-            include 'views/error-403.php';
-        }
-        break;
-    case 'ordenes':
-        if (hasPermission('ordenes', 'ver')) {
-            include 'views/ordenes.php';
-        } else {
-            include 'views/error-403.php';
-        }
-        break;
-    case 'bar':
-        if (hasPermission('bar', 'ver')) {
-            include 'views/bar.php';
-        } else {
-            include 'views/error-403.php';
-        }
-        break;
-    case 'desayunos':
-        if (hasPermission('desayunos', 'ver')) {
-            include 'views/desayunos.php';
-        } else {
-            include 'views/error-403.php';
-        }
-        break;
-    case 'detalleOrder':
-        if (hasPermission('ordenes', 'ver')) {
-            include 'views/orden_detalle.php';
-        } else {
-            include 'views/error-403.php';
-        }
-        break;
-    case 'usuarios':
-        if (hasPermission('usuarios', 'ver')) {
-            include 'views/usuarios.php';
-        } else {
-            include 'views/error-403.php';
-        }
-        break;
-    case 'reportes':
-    case 'reportes_v2':  // Mantener compatibilidad con URL antigua
-        if (hasPermission('reportes', 'ver')) {
-            include 'views/reportes.php';
-        } else {
-            include 'views/error-403.php';
-        }
-        break;
-    case 'ordenes':
-    case 'ordenes_v2':  // Mantener compatibilidad con URL antigua
-        if (hasPermission('ordenes', 'ver')) {
-            include 'views/ordenes.php';
-        } else {
-            include 'views/error-403.php';
-        }
-        break;
-    case 'orden_detalle':
-    case 'orden_detalle_v2':  // Mantener compatibilidad con URL antigua
-        if (hasPermission('ordenes', 'ver')) {
-            include 'views/orden_detalle.php';
-        } else {
-            include 'views/error-403.php';
-        }
-        break;
-    case 'configuracion':
-        if (hasPermission('configuracion', 'ver')) {
-            include 'views/configuracion.php';
-        } else {
-            include 'views/error-403.php';
-        }
-        break;
-    case 'autorizaciones':
-        if (hasPermission('configuracion', 'ver')) {
-            include 'views/autorizaciones.php';
-        } else {
-            include 'views/error-403.php';
-        }
-        break;
-    case 'error-403':
-        include 'views/error-403.php';
-        break;
-    default:
-        include 'views/mesas.php';
-}
-?>
+<?php include __DIR__ . '/views/' . $route['view'] . '.php'; ?>
 </div>
-  <link rel="stylesheet" href="assets/css/professional-operations.css?v=20261203b">
-  <link rel="stylesheet" href="assets/css/frontend-shell.css?v=20261203b">
-  <link rel="stylesheet" href="assets/css/frontend-views.css?v=20261203b">
-  </main>
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="js/auth.js"></script>
-</body>
 
-</html>
+<?php include __DIR__ . '/views/footer.php'; ?>

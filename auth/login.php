@@ -60,11 +60,13 @@ try {
         $_SESSION['user_data'] = [
             'user_id' => $result['user']['id'],
             'username' => $result['user']['username'],
+            'nombre' => $result['user']['nombre_completo'] ?? $result['user']['username'],
             'rol' => $result['user']['rol_nombre'],
             'permisos' => json_decode($result['user']['permisos'], true)
         ];
         $_SESSION['authenticated'] = true;
         $_SESSION['login_time'] = time();
+        $_SESSION['user_checked_at'] = time();
         $_SESSION['authenticated'] = true;
         
         echo json_encode($result);

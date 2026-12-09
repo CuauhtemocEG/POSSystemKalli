@@ -18,6 +18,8 @@ class EmailSender {
     private $fromEmail;
     private $fromName;
     private $useSmtp;
+    /** Imágenes en línea para el siguiente envío SMTP: [cid => ruta] */
+    private array $embeds = [];
     
     public function __construct($pdo) {
         $this->pdo = $pdo;
@@ -31,13 +33,16 @@ class EmailSender {
      * Cargar configuración de email
      */
     private function loadEmailConfig() {
-        // Configuración desde base de datos
-        $this->smtpHost = $this->config->obtener('smtp_host', 'smtp.titan.com');
-        $this->smtpPort = $this->config->obtener('smtp_port', 465);
-        $this->smtpUsername = $this->config->obtener('smtp_username', '');
-        $this->smtpPassword = $this->config->obtener('smtp_password', '');
-        $this->fromEmail = $this->config->obtener('email_from', 'no-reply@restaurant.com');
-        $this->fromName = $this->config->obtener('email_from_name', 'Sistema POS');
+        // Prioridad: configuración en base de datos → variables MAIL_* del .env → valor por defecto
+        $envOr = function (string $const, $default) {
+            return (defined($const) && constant($const) !== '' && constant($const) !== 0) ? constant($const) : $default;
+        };
+        $this->smtpHost = $this->config->obtener('smtp_host', '') ?: $envOr('MAIL_HOST', '');
+        $this->smtpPort = $this->config->obtener('smtp_port', '') ?: $envOr('MAIL_PORT', 465);
+        $this->smtpUsername = $this->config->obtener('smtp_username', '') ?: $envOr('MAIL_USERNAME', '');
+        $this->smtpPassword = $this->config->obtener('smtp_password', '') ?: $envOr('MAIL_PASSWORD', '');
+        $this->fromEmail = $this->config->obtener('email_from', '') ?: $envOr('MAIL_FROM_ADDRESS', '');
+        $this->fromName = $this->config->obtener('email_from_name', '') ?: $envOr('MAIL_FROM_NAME', APP_NAME);
         $this->useSmtp = $this->config->obtener('use_smtp', false);
     }
     
@@ -278,7 +283,8 @@ class EmailSender {
             error_log('[SMTP] Usar SMTP: ' . ($this->useSmtp ? 'SI' : 'NO'));
             
             // Habilitar debug de PHPMailer
-            $mail->SMTPDebug = 2; // 2 = client+server, 3 = client, 4 = server
+            // Solo en modo debug: el diálogo SMTP incluye las credenciales codificadas
+            $mail->SMTPDebug = (defined('APP_DEBUG') && APP_DEBUG) ? 2 : 0;
             $mail->Debugoutput = function($str, $level) {
                 error_log('[PHPMailer] ' . $str);
             };
@@ -289,8 +295,10 @@ class EmailSender {
             $mail->SMTPAuth = true;
             $mail->Username = $this->smtpUsername;
             $mail->Password = $this->smtpPassword;
-            $mail->SMTPSecure = 'ssl';
-            $mail->Port = $this->smtpPort;
+            // 465 = SSL directo; 587/25/2525 = STARTTLS
+            $mail->SMTPSecure = (int)$this->smtpPort === 465 ? 'ssl' : 'tls';
+            $mail->Port = (int)$this->smtpPort;
+            $mail->Timeout = 15;
             $mail->CharSet = 'UTF-8';
             
             // Configuración del mensaje
@@ -300,6 +308,11 @@ class EmailSender {
             $mail->Subject = $subject;
             $mail->Body = $html_message;
             $mail->AltBody = $text_message;
+            foreach ($this->embeds as $cid => $path) {
+                if (is_file($path)) {
+                    $mail->addEmbeddedImage($path, $cid);
+                }
+            }
             
             // Enviar
             $result = $mail->send();
@@ -363,6 +376,51 @@ class EmailSender {
     }
     
     /**
+     * Traduce el error técnico de PHPMailer / mail() a una indicación clara para el usuario.
+     */
+    public static function explicarError(string $raw, string $host = '', string $port = ''): string
+    {
+        $r = strtolower($raw);
+        $gmail = str_contains(strtolower($host), 'gmail');
+        if (str_contains($r, 'getaddrinfo') || str_contains($r, 'name or service not known') || str_contains($r, 'nodename nor servname')) {
+            return "El servidor SMTP «{$host}» no existe. Revisa que esté bien escrito" . ($gmail ? ' (para Gmail es smtp.gmail.com).' : '.');
+        }
+        if (str_contains($r, 'authenticate') || str_contains($r, '535') || str_contains($r, 'username and password not accepted')) {
+            return $gmail
+                ? 'Gmail rechazó el usuario o la contraseña. Gmail exige una «contraseña de aplicación» de 16 letras (Cuenta de Google → Seguridad → Verificación en 2 pasos → Contraseñas de aplicaciones); la contraseña normal no funciona.'
+                : 'El servidor rechazó el usuario o la contraseña SMTP. Verifica ambos datos.';
+        }
+        if (str_contains($r, 'timed out') || str_contains($r, 'connection refused') || str_contains($r, 'could not connect')) {
+            return "No se pudo conectar a {$host}:{$port}. Verifica el puerto (465 con SSL o 587 con TLS) y que haya conexión a internet.";
+        }
+        if (str_contains($r, 'sender address rejected') || str_contains($r, '553') || str_contains($r, '550')) {
+            return 'El servidor rechazó el remitente. El «Email remitente» debe ser la misma cuenta del usuario SMTP (o un alias autorizado).';
+        }
+        return 'No se pudo enviar el correo: ' . mb_substr($raw, 0, 200);
+    }
+
+    /**
+     * Enviar el ticket de una orden al correo del cliente.
+     * $embeds: imágenes en línea [cid => ruta] (solo SMTP; con mail() se omiten).
+     */
+    public function enviarTicket(string $to, string $asunto, string $html, string $texto, array $embeds = []): array
+    {
+        $this->embeds = $embeds;
+        $error = null;
+        try {
+            $ok = $this->enviarEmail($to, $asunto, $html, $texto, $error);
+        } finally {
+            $this->embeds = [];
+        }
+        $this->registrarEnvio($to, $asunto, 'EMAIL_TICKET', $ok ? 'EXITOSO' : 'ERROR: ' . mb_substr((string)$error, 0, 200));
+        return [
+            'success' => (bool)$ok,
+            'error'   => $ok ? null : ($error ?: 'No se pudo enviar el correo'),
+            'mensaje' => $ok ? null : self::explicarError((string)$error, (string)$this->smtpHost, (string)$this->smtpPort),
+        ];
+    }
+
+    /**
      * Verificar configuración de email
      */
     public function emailConfigurado() {
@@ -388,7 +446,7 @@ class EmailSender {
             return ['success' => true, 'message' => 'Email de prueba enviado correctamente'];
         } else {
             $this->registrarEnvio($email_destino, $asunto, 'EMAIL_PRUEBA', 'ERROR: ' . $error);
-            return ['success' => false, 'message' => 'Error al enviar email de prueba: ' . $error];
+            return ['success' => false, 'message' => self::explicarError((string)$error, (string)$this->smtpHost, (string)$this->smtpPort), 'detalle' => mb_substr((string)$error, 0, 300)];
         }
     }
 }

@@ -1,0 +1,21 @@
+# ============================================================
+# Kalli Jaguar POS — Reglas de seguridad para Apache
+# ============================================================
+
+# No listar el contenido de carpetas
+Options -Indexes
+
+# Archivos ocultos (.env, .git, .htaccess, .DS_Store…)
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
+
+# Archivos de proyecto que no deben descargarse
+<FilesMatch "\.(md|txt|sql|bak|log|sh|py|lock|dist|ini)$|^(composer\.json|package\.json|package-lock\.json|phpunit\.xml|tailwind\.config\.js)$">
+    Require all denied
+</FilesMatch>
+
+# Carpetas internas (código, respaldos, documentación, pruebas, dependencias)
+RedirectMatch 404 /(\.git|config|database|deprecated|docs|scripts|src|storage|tests|node_modules)(/|$)
+# vendor/ de Composer (raíz) bloqueada; assets/vendor/ (librerías del navegador) permitida
+RedirectMatch 404 ^(?!.*/assets/vendor/).*/vendor(/|$)

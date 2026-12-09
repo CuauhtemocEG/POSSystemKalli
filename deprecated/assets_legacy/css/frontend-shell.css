@@ -1,0 +1,55 @@
+/**
+ * frontend-shell.css — Ajustes de tema claro para paneles de las vistas.
+ *
+ * El shell (sidebar, barra superior, área principal) vive en navbar.css.
+ * Este archivo se carga al final para ganar sobre los <style> en línea de las vistas.
+ */
+
+body.theme-light .operations-page-header,
+body.theme-light .mesa-card-shell,
+body.theme-light .order-card,
+body.theme-light .kiosk-stat-card,
+body.theme-light .table-search,
+body.theme-light .table-filter {
+  background: rgba(255, 255, 255, 0.94) !important;
+  border-color: rgb(var(--k-700) / 0.12) !important;
+  box-shadow: 0 14px 32px rgb(var(--k-600) / 0.09) !important;
+  color: rgb(var(--k-900)) !important;
+}
+
+body.theme-light .operations-page-header h1,
+body.theme-light .mesa-card-shell h3,
+body.theme-light .order-card h3,
+body.theme-light .kiosk-stat-card h3,
+body.theme-light .product-item p {
+  color: rgb(var(--k-900)) !important;
+}
+
+body.theme-light .operations-page-header p,
+body.theme-light .mesa-card-description,
+body.theme-light .mesa-card-info-label,
+body.theme-light .operations-live-status,
+body.theme-light .table-search input {
+  color: rgb(var(--k-500)) !important;
+}
+
+body.theme-light .table-search input::placeholder {
+  color: rgb(var(--k-400));
+}
+
+body.theme-light .table-filter.active {
+  background: rgb(var(--accent-50)) !important;
+  color: rgb(var(--accent-700)) !important;
+  border-color: rgb(var(--accent-200)) !important;
+}
+
+body.theme-light .product-item {
+  background: rgb(var(--k-50)) !important;
+  border-color: rgb(var(--k-700) / 0.10) !important;
+}
+
+@media (max-width: 639.98px) {
+  .operations-view {
+    padding-top: 1rem !important;
+  }
+}

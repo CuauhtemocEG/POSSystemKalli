@@ -1,58 +1,55 @@
 <?php
-if (!function_exists('renderPageHeader')) {
+/**
+ * Metadatos de cada pantalla: ícono, título y subtítulo del encabezado (ui-toolbar).
+ * Al agregar una vista nueva, regístrela aquí y en $routes de index.php.
+ */
+$GLOBALS['APP_PAGES'] = [
+    'mesas'          => ['icon' => 'bi-grid-3x3',      'title' => 'Mesas',          'subtitle' => 'Estado del salón y apertura de cuentas'],
+    'mesa'           => ['icon' => 'bi-display',       'title' => 'POS de mesa',    'subtitle' => 'Captura y cobro de la orden'],
+    'ordenes'        => ['icon' => 'bi-receipt-cutoff','title' => 'Órdenes',        'subtitle' => 'Seguimiento de órdenes por estado'],
+    'orden_detalle'  => ['icon' => 'bi-receipt',       'title' => 'Detalle de orden','subtitle' => 'Productos, pagos y estado de la orden'],
+    'cocina'         => ['icon' => 'bi-fire',          'title' => 'Cocina',         'subtitle' => 'Comandas pendientes de preparación'],
+    'bar'            => ['icon' => 'bi-cup-straw',     'title' => 'Bar',            'subtitle' => 'Bebidas pendientes de preparación'],
+    'desayunos'      => ['icon' => 'bi-sunrise',       'title' => 'Desayunos',      'subtitle' => 'Comandas del área de desayunos'],
+    'productos'      => ['icon' => 'bi-box-seam',      'title' => 'Catálogo',       'subtitle' => 'Productos, categorías y variedades'],
+    'promociones'    => ['icon' => 'bi-tags',          'title' => 'Promociones',    'subtitle' => 'Descuentos y ofertas automáticas'],
+    'reportes'       => ['icon' => 'bi-graph-up-arrow','title' => 'Reportes',       'subtitle' => 'Ventas, cortes y comparativas'],
+    'usuarios'       => ['icon' => 'bi-people',        'title' => 'Usuarios',       'subtitle' => 'Cuentas, roles y accesos'],
+    'configuracion'  => ['icon' => 'bi-gear',          'title' => 'Configuración',  'subtitle' => 'Correo, empresa, impresoras y sistema'],
+    'autorizaciones' => ['icon' => 'bi-shield-check',  'title' => 'Autorizaciones', 'subtitle' => 'Solicitudes de cancelación pendientes'],
+    'error-403'      => ['icon' => 'bi-shield-lock',   'title' => 'Acceso denegado','subtitle' => ''],
+];
+
+if (!function_exists('renderToolbar')) {
     /**
-     * Renderiza un encabezado de página consistente para todas las vistas,
-     * incluso cuando la vista original no definía un título propio.
+     * Barra de acciones de la página. Sin título: la barra superior ya indica la
+     * sección activa. Si la vista no tiene acciones no se dibuja nada.
      *
-     * @param array $options eyebrow, icon, title, subtitle, meta (HTML), actions (HTML)
+     * @param array $options actions (HTML), meta (HTML)
      */
-    function renderPageHeader(array $options = []): void {
-        $icon = htmlspecialchars($options['icon'] ?? 'bi-grid-3x3', ENT_QUOTES);
-        $eyebrow = (string)($options['eyebrow'] ?? '');
-        $title = (string)($options['title'] ?? '');
-        $subtitle = (string)($options['subtitle'] ?? '');
-        $actions = $options['actions'] ?? '';
-        $meta = $options['meta'] ?? '';
+    function renderToolbar(array $options = []): void {
+        $actions = (string)($options['actions'] ?? '');
+        $extra = (string)($options['meta'] ?? '');
+        if ($actions === '' && $extra === '') {
+            return;
+        }
         ?>
-        <div class="operations-page-header app-page-header">
-          <div>
-            <?php if ($eyebrow !== ''): ?>
-              <span class="operations-eyebrow"><i class="bi <?= $icon ?>"></i> <?= htmlspecialchars($eyebrow) ?></span>
-            <?php endif; ?>
-            <?php if ($title !== ''): ?><h1><?= htmlspecialchars($title) ?></h1><?php endif; ?>
-            <?php if ($subtitle !== ''): ?><p><?= htmlspecialchars($subtitle) ?></p><?php endif; ?>
-          </div>
-          <?php if ($meta !== '' || $actions !== ''): ?>
-          <div class="app-page-header-actions">
-            <?= $meta ?>
-            <?= $actions ?>
-          </div>
-          <?php endif; ?>
-        </div>
+        <div class="app-actionbar"><?= $extra ?><?= $actions ?></div>
         <?php
     }
 }
 
 if (!function_exists('renderPageActions')) {
-    /**
-     * Renderiza una barra de acciones ligera alineada a la derecha, sin
-     * título de página (la barra superior ya identifica la sección activa).
-     *
-     * @param array $options actions (HTML), meta (HTML)
-     */
+    /** Compatibilidad: las vistas que solo pasaban acciones obtienen el encabezado completo */
     function renderPageActions(array $options = []): void {
-        $actions = (string)($options['actions'] ?? '');
-        $meta = (string)($options['meta'] ?? '');
+        renderToolbar($options);
+    }
+}
 
-        if ($actions === '' && $meta === '') {
-            return;
-        }
-        ?>
-        <div class="app-page-actions">
-          <?= $meta ?>
-          <?= $actions ?>
-        </div>
-        <?php
+if (!function_exists('renderPageHeader')) {
+    /** Compatibilidad con el helper anterior */
+    function renderPageHeader(array $options = []): void {
+        renderToolbar($options);
     }
 }
 ?>
@@ -60,342 +57,64 @@ if (!function_exists('renderPageActions')) {
 <html lang="es">
 <head>
   <meta charset="UTF-8">
-  <title>POS Kalli Jaguar</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="icon" href="../assets/Logo.jpg" type="image/jpg">
-  
-  <!-- PWA Manifest -->
+  <title><?= htmlspecialchars(APP_NAME) ?></title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <link rel="icon" href="assets/img/Logo.jpg" type="image/jpeg">
+
+  <!-- PWA -->
   <link rel="manifest" href="manifest.json">
-  
-  <!-- PWA Meta Tags -->
-  <meta name="theme-color" content="#1e293b">
+  <meta name="theme-color" content="#1a1a1a">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Kalli POS">
+  <meta name="apple-mobile-web-app-title" content="<?= htmlspecialchars(APP_SHORT_NAME) ?>">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="msapplication-TileColor" content="#1e293b">
+  <meta name="msapplication-TileColor" content="#1a1a1a">
   <meta name="msapplication-tap-highlight" content="no">
-  
-  <!-- Apple Touch Icons -->
   <link rel="apple-touch-icon" href="assets/icons/icon-152x152.png">
   <link rel="apple-touch-icon" sizes="152x152" href="assets/icons/icon-152x152.png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/icon-180x180.png">
-  
-  <!-- Splash Screens -->
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="apple-touch-startup-image" href="../assets/splash/splash-640x1136.png" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2)">
-  <link rel="apple-touch-startup-image" href="../assets/splash/splash-750x1334.png" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2)">
-  <link rel="apple-touch-startup-image" href="../assets/splash/splash-1242x2208.png" media="(device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3)">
-  
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Tema guardado aplicado antes de pintar (evita el parpadeo oscuro → claro) -->
   <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            'montserrat': ['Montserrat', 'system-ui', 'sans-serif'],
-            'inter': ['Inter', 'system-ui', 'sans-serif'],
-            'space': ['Space Grotesk', 'system-ui', 'sans-serif']
-          },
-          colors: {
-            primary: {
-              50: '#f0f9ff',
-              500: '#3b82f6',
-              600: '#2563eb',
-              700: '#1d4ed8',
-              900: '#1e3a8a'
-            },
-            dark: {
-              50: '#f8fafc',
-              100: '#f1f5f9',
-              200: '#e2e8f0',
-              300: '#cbd5e1',
-              400: '#94a3b8',
-              500: '#64748b',
-              600: '#475569',
-              700: '#334155',
-              800: '#1e293b',
-              900: '#0f172a'
-            }
-          },
-          animation: {
-            'fade-in': 'fadeIn 0.5s ease-in-out',
-            'slide-up': 'slideUp 0.3s ease-out',
-            'pulse-slow': 'pulse 3s infinite'
-          }
-        }
-      }
-    }
+    try { if (localStorage.getItem('kalli-theme') === 'light') document.documentElement.dataset.theme = 'light'; } catch (e) {}
   </script>
-  
-  <!-- Google Fonts -->
-  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800;900&family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-  
-  <!-- Bootstrap Icons -->
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-  
-  <!-- SweetAlert2 -->
-  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-  
+
+  <!-- Configuración pública para JavaScript (proviene del .env; nunca exponer secretos aquí) -->
+  <script>
+    window.APP_CONFIG = <?= json_encode([
+      'name'     => APP_NAME,
+      'env'      => APP_ENV,
+      'debug'    => APP_DEBUG,
+      'baseUrl'  => APP_URL,
+      'basePath' => APP_BASE_PATH,
+      'locale'   => APP_LOCALE,
+      'currency' => APP_CURRENCY,
+      'user'     => [
+        'nombre' => $_SESSION['user_data']['nombre'] ?? ($_SESSION['user_data']['username'] ?? ''),
+        'rol'    => $_SESSION['user_data']['rol'] ?? '',
+      ],
+      'mesas'    => ['warn' => MESAS_WARN_MINUTES, 'late' => MESAS_LATE_MINUTES, 'refresh' => MESAS_REFRESH_SECONDS],
+      'notificaciones' => ['poll' => NOTIF_POLL_SECONDS, 'pollHidden' => NOTIF_POLL_HIDDEN_SECONDS],
+      'timezone' => APP_TIMEZONE,
+      'version'  => APP_VERSION,
+    ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
+  </script>
+
+  <!-- Recursos locales: la app funciona sin internet (ver assets/vendor/) -->
+  <link rel="stylesheet" href="<?= asset('vendor/fonts/fonts.css') ?>">
+  <link rel="stylesheet" href="<?= asset('vendor/bootstrap-icons/bootstrap-icons.min.css') ?>">
+  <script src="<?= asset('vendor/sweetalert2/sweetalert2.all.min.js') ?>"></script>
+
   <!-- PWA Script -->
-  <script src="js/pwa.js"></script>
+  <script src="<?= versioned('js/pwa.js') ?>"></script>
   
-  <!-- Custom Styles -->
-  <style>
-    @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(10px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-    @keyframes slideUp {
-      from { opacity: 0; transform: translateY(20px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-    
-    .glass-effect {
-      background: rgba(255, 255, 255, 0.1);
-      backdrop-filter: blur(10px);
-      border: 1px solid rgba(255, 255, 255, 0.2);
-    }
-    
-    .card-hover {
-      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    }
-    
-    .card-hover:hover {
-      transform: translateY(-4px);
-      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
-    }
-    
-    .gradient-text {
-      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
-    }
-    
-    .dark .gradient-text {
-      background: linear-gradient(135deg, #60a5fa 0%, #a78bfa 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
-    }
-    
-    body {
-      font-family: 'Montserrat', system-ui, sans-serif;
-      font-weight: 400;
-    }
-    
-    .font-display {
-      font-family: 'Montserrat', system-ui, sans-serif;
-      font-weight: 700;
-    }
-    
-    .font-inter {
-      font-family: 'Inter', system-ui, sans-serif;
-    }
-    
-    .font-space {
-      font-family: 'Space Grotesk', system-ui, sans-serif;
-    }
-    
-    /* Montserrat weight utilities */
-    .font-montserrat-light { font-family: 'Montserrat', system-ui, sans-serif; font-weight: 300; }
-    .font-montserrat-regular { font-family: 'Montserrat', system-ui, sans-serif; font-weight: 400; }
-    .font-montserrat-medium { font-family: 'Montserrat', system-ui, sans-serif; font-weight: 500; }
-    .font-montserrat-semibold { font-family: 'Montserrat', system-ui, sans-serif; font-weight: 600; }
-    .font-montserrat-bold { font-family: 'Montserrat', system-ui, sans-serif; font-weight: 700; }
-    .font-montserrat-extrabold { font-family: 'Montserrat', system-ui, sans-serif; font-weight: 800; }
-    .font-montserrat-black { font-family: 'Montserrat', system-ui, sans-serif; font-weight: 900; }
-    
-    /* 🎨 Layout System - Tipos de vistas estandarizadas */
-    
-    /* Layout por defecto - Vistas estándar con contenido centrado */
-    .view-standard {
-      max-width: 1536px;
-      margin: 0 auto;
-      padding: 1.5rem 1rem;
-      min-height: calc(100vh - 4rem);
-    }
-    
-    @media (min-width: 640px) {
-      .view-standard {
-        padding: 2rem 1.5rem;
-      }
-    }
-    
-    @media (min-width: 1024px) {
-      .view-standard {
-        padding: 2.5rem 2rem;
-      }
-    }
-    
-    @media (min-width: 1280px) {
-      .view-standard {
-        padding: 3rem 2.5rem;
-      }
-    }
-    
-    /* Layout wide - Para dashboards y vistas que necesitan más espacio */
-    .view-wide {
-      max-width: 1920px;
-      margin: 0 auto;
-      padding: 1.5rem 1rem;
-      min-height: calc(100vh - 4rem);
-    }
-    
-    @media (min-width: 640px) {
-      .view-wide {
-        padding: 2rem 1.5rem;
-      }
-    }
-    
-    @media (min-width: 1024px) {
-      .view-wide {
-        padding: 2.5rem 2rem;
-      }
-    }
-    
-    /* Layout fullscreen - Para vistas kiosk sin márgenes */
-    .view-fullscreen {
-      width: 100vw;
-      height: calc(100vh - 4rem);
-      margin: 0;
-      padding: 0;
-      overflow: hidden;
-      position: relative;
-      left: 50%;
-      right: 50%;
-      margin-left: -50vw;
-      margin-right: -50vw;
-    }
-    
-    /* Layout compact - Para vistas con menos espaciado */
-    .view-compact {
-      max-width: 1280px;
-      margin: 0 auto;
-      padding: 1rem;
-      min-height: calc(100vh - 4rem);
-    }
-    
-    @media (min-width: 640px) {
-      .view-compact {
-        padding: 1.5rem;
-      }
-    }
-    
-    /* Layout minimal - Sin padding para control total */
-    .view-minimal {
-      padding: 0;
-      margin: 0;
-      min-height: calc(100vh - 4rem);
-    }
-    
-    /* 📐 Helpers para ajustar el main container según la vista */
-    .main-standard {
-      padding: 0 1rem;
-    }
-    
-    @media (min-width: 640px) {
-      .main-standard {
-        padding: 0 1.5rem;
-      }
-    }
-    
-    @media (min-width: 1024px) {
-      .main-standard {
-        padding: 0 2rem;
-      }
-    }
-    
-    .main-fullscreen {
-      padding: 0;
-      margin: 0;
-      max-width: 100%;
-    }
-    
-    .main-wide {
-      padding: 0 1rem;
-    }
-    
-    @media (min-width: 640px) {
-      .main-wide {
-        padding: 0 1.5rem;
-      }
-    }
-    
-    /* 🎯 Override para vistas específicas */
-    body.kiosk-mode {
-      overflow: hidden;
-    }
-    
-    body.kiosk-mode main {
-      padding: 0;
-      overflow: hidden;
-    }
-    
-    /* PWA Styles */
-    .pwa-installed .navbar {
-      padding-top: env(safe-area-inset-top);
-    }
-    
-    .offline {
-      filter: grayscale(0.3);
-    }
-    
-    .offline .connection-indicator {
-      background-color: #ef4444 !important;
-      color: white !important;
-      border-color: #dc2626 !important;
-    }
-    
-    .connection-indicator {
-      background-color: #10b981;
-      color: white;
-      border-color: #059669;
-    }
-    
-    .connection-indicator.offline {
-      background-color: #ef4444;
-      border-color: #dc2626;
-    }
-    
-    .connection-indicator.offline span:first-child {
-      background-color: #fca5a5;
-    }
-    
-    .connection-indicator span:first-child {
-      background-color: #86efac;
-    }
-    
-    /* Install button animation */
-    #pwa-install-btn {
-      animation: slideInUp 0.3s ease-out;
-    }
-    
-    @keyframes slideInUp {
-      from {
-        transform: translateY(100px);
-        opacity: 0;
-      }
-      to {
-        transform: translateY(0);
-        opacity: 1;
-      }
-    }
-    
-    /* PWA display mode adjustments */
-    @media (display-mode: standalone) {
-      body {
-        padding-top: env(safe-area-inset-top);
-      }
-      
-      .navbar {
-        top: env(safe-area-inset-top);
-      }
-    }
-  </style>
+  <!-- Estilos base: tokens → layout → navegación -->
+  <link rel="stylesheet" href="<?= asset('css/tokens.css') ?>">
+  <link rel="stylesheet" href="<?= asset('css/layout.css') ?>">
+  <link rel="stylesheet" href="<?= asset('css/navbar.css') ?>">
+  <link rel="stylesheet" href="<?= asset('css/components.css') ?>">
+  <!-- Tailwind compilado (npm run build:css). Va al final del <head>, igual que lo inyectaba el CDN -->
+  <link rel="stylesheet" href="<?= asset('vendor/tailwind/tailwind.css') ?>">
 </head>
 
 <body class="dark app-shell min-h-screen text-white font-montserrat <?= isset($isKioskMode) && $isKioskMode ? 'kiosk-mode' : '' ?>">

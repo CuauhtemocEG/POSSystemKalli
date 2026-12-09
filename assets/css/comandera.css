@@ -1,0 +1,553 @@
+/**
+ * comandera.css — Pantalla de preparación (KDS) para cocina, bar y desayunos.
+ * Diseñada para leerse a distancia y operarse con el dedo.
+ */
+
+.kds {
+  --kds-area: var(--c-orange);
+  --kds-fresh: var(--c-emerald);
+  --kds-warn: var(--c-amber);
+  --kds-late: var(--c-rose);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: calc(100dvh - var(--shell-topbar) - 48px);
+}
+
+.kds [hidden] { display: none !important; }
+
+.kds[data-area="bar"] { --kds-area: var(--c-cyan); }
+.kds[data-area="desayunos"] { --kds-area: var(--c-yellow); }
+
+/* ── Barra de control ────────────────────────────────────── */
+.kds-bar {
+  position: sticky;
+  z-index: 20;
+  top: calc(var(--shell-topbar) + 8px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid rgb(var(--k-700));
+  border-radius: var(--radius-lg);
+  background: rgb(var(--k-850) / 0.94);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.kds-area {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px 6px 6px;
+  border-radius: 999px;
+  background: rgb(var(--kds-area) / 0.14);
+  color: rgb(var(--kds-area));
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.kds-area-icon {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgb(var(--kds-area));
+  color: rgb(var(--ink));
+  font-size: 1.05rem;
+}
+
+.kds-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: rgb(var(--k-400));
+  font-size: 0.74rem;
+  white-space: nowrap;
+}
+
+.kds-live::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgb(var(--c-emerald));
+  box-shadow: 0 0 0 4px rgb(var(--c-emerald) / 0.15);
+  animation: kds-pulse 2s ease-in-out infinite;
+}
+
+.kds-live.is-error::before {
+  background: rgb(var(--c-rose));
+  box-shadow: 0 0 0 4px rgb(var(--c-rose) / 0.15);
+}
+
+@keyframes kds-pulse { 50% { opacity: 0.35; } }
+
+.kds-counters {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.kds-counter {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--radius-md);
+  background: rgb(var(--k-800));
+  color: rgb(var(--k-400));
+  font-size: 0.74rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.kds-counter strong {
+  color: rgb(var(--k-50));
+  font-size: 1.15rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.kds-counter.is-late strong { color: rgb(var(--c-rose)); }
+.kds-counter.is-cancel { background: rgb(var(--c-rose) / 0.14); color: rgb(var(--t-rose)); }
+.kds-counter.is-cancel strong { color: rgb(var(--t-rose)); }
+
+.kds-tools {
+  display: flex;
+  gap: 8px;
+}
+
+.kds-view {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: var(--radius-md);
+  background: rgb(var(--k-800));
+}
+
+.kds-view button {
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: rgb(var(--k-400));
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.kds-view button[aria-pressed="true"] {
+  background: rgb(var(--kds-area));
+  color: rgb(var(--ink));
+}
+
+.kds-icon-btn {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgb(var(--k-700));
+  border-radius: var(--radius-md);
+  background: rgb(var(--k-800));
+  color: rgb(var(--k-300));
+  font-size: 1.05rem;
+  cursor: pointer;
+}
+
+.kds-icon-btn:hover { color: rgb(var(--k-50)); border-color: rgb(var(--k-500)); }
+.kds-icon-btn[aria-pressed="false"] { color: rgb(var(--k-500)); }
+
+/* ── Comandas (tarjeta horizontal: panel de mesa + productos en columnas) ── */
+.kds-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 640px), 1fr));
+  align-items: start;
+  gap: 14px;
+}
+
+.kds-ticket {
+  --state: var(--kds-fresh);
+  container-type: inline-size;
+  border: 1px solid rgb(var(--k-700));
+  border-left: 6px solid rgb(var(--state));
+  border-radius: var(--radius-lg);
+  background: rgb(var(--k-800));
+  overflow: hidden;
+  animation: kds-in 300ms var(--ease);
+}
+
+.kds-ticket.is-warn { --state: var(--kds-warn); }
+.kds-ticket.is-late { --state: var(--kds-late); box-shadow: 0 0 0 1px rgb(var(--kds-late) / 0.45); }
+.kds-ticket.is-new { animation: kds-in 300ms var(--ease), kds-flash 1.2s ease 3; }
+
+@keyframes kds-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes kds-flash { 50% { box-shadow: 0 0 0 4px rgb(var(--kds-area) / 0.7); } }
+
+.kds-ticket-body {
+  display: grid;
+  grid-template-columns: 230px 1fr;
+  min-height: 100%;
+}
+
+/* Panel izquierdo: mesa, tiempo, datos y acción principal */
+.kds-ticket-side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-right: 1px solid rgb(var(--k-700) / 0.7);
+  background: rgb(var(--state) / 0.07);
+}
+
+.kds-ticket-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.kds-mesa {
+  min-width: 0;
+  color: rgb(var(--k-50));
+  font-size: 1.3rem;
+  font-weight: 800;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.kds-timer {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgb(var(--state));
+  color: rgb(var(--ink));
+  font-size: 1.05rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.kds-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: rgb(var(--k-400));
+  font-size: 0.8rem;
+}
+
+.kds-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.kds-meta .kds-tags {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.kds-tag {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgb(var(--c-violet) / 0.18);
+  color: rgb(var(--t-violet));
+  font-weight: 700;
+}
+
+.kds-ticket-side .kds-ready {
+  margin-top: auto;
+}
+
+/* Panel derecho: productos en columnas */
+.kds-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  align-content: start;
+  gap: 10px;
+  padding: 12px;
+}
+
+/* Líneas de producto */
+.kds-item {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: start;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid rgb(var(--k-700) / 0.8);
+  border-radius: var(--radius-md);
+  background: rgb(var(--k-850));
+}
+
+.kds-qty {
+  min-width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0 6px;
+  border-radius: var(--radius-md);
+  background: rgb(var(--kds-area) / 0.16);
+  color: rgb(var(--kds-area));
+  font-size: 1.35rem;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.kds-product {
+  min-width: 0;
+}
+
+.kds-product-name {
+  color: rgb(var(--k-50));
+  font-size: 1.02rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.kds-product-sub {
+  margin-top: 2px;
+  color: rgb(var(--k-500));
+  font-size: 0.72rem;
+}
+
+.kds-vars {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.kds-var {
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  background: rgb(var(--c-sky) / 0.14);
+  color: rgb(var(--t-sky));
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.kds-var small {
+  color: rgb(var(--c-sky) / 0.75);
+  font-weight: 500;
+}
+
+.kds-var.is-without {
+  background: rgb(var(--c-rose) / 0.16);
+  color: rgb(var(--t-rose));
+}
+
+.kds-note {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-left: 3px solid rgb(var(--c-amber));
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: rgb(var(--c-amber) / 0.12);
+  color: rgb(var(--t-amber));
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.kds-progress {
+  margin-top: 6px;
+  color: rgb(var(--c-emerald));
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.kds-item-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.kds-done {
+  min-width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  padding: 0 10px;
+  border: 1px solid rgb(var(--c-emerald) / 0.45);
+  border-radius: var(--radius-md);
+  background: rgb(var(--c-emerald) / 0.14);
+  color: rgb(var(--t-emerald));
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background-color 120ms ease, transform 120ms ease;
+}
+
+.kds-done:hover { background: rgb(var(--c-emerald) / 0.28); }
+.kds-done:active { transform: scale(0.96); }
+.kds-done .bi { font-size: 1.3rem; }
+.kds-done.is-small { height: 34px; font-size: 0.72rem; }
+.kds-done:disabled { opacity: 0.5; cursor: progress; }
+
+/* Cancelación pendiente: no preparar */
+.kds-item.is-cancel {
+  background: repeating-linear-gradient(-45deg, rgb(var(--c-rose) / 0.10) 0 10px, rgb(var(--c-rose) / 0.04) 10px 20px);
+}
+
+.kds-item.is-cancel .kds-qty {
+  background: rgb(var(--c-rose) / 0.2);
+  color: rgb(var(--t-rose));
+}
+
+.kds-item.is-cancel .kds-product-name {
+  color: rgb(var(--t-rose));
+  text-decoration: line-through;
+}
+
+.kds-cancel-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  color: rgb(var(--t-rose));
+  font-size: 0.74rem;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.kds-ready {
+  width: 100%;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, rgb(var(--c-emerald)), rgb(5 150 105));
+  color: #fff;
+  font: inherit;
+  font-size: 0.98rem;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgb(var(--c-emerald) / 0.25);
+}
+
+.kds-ready:hover { filter: brightness(1.06); }
+.kds-ready:disabled { opacity: 0.6; cursor: progress; }
+
+/* Tarjeta angosta (móvil o columna estrecha): panel arriba, productos abajo */
+@container (max-width: 560px) {
+  .kds-ticket-body { grid-template-columns: 1fr; }
+  .kds-ticket-side { border-right: 0; border-bottom: 1px solid rgb(var(--k-700) / 0.7); }
+  .kds-ticket-head { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+  .kds-meta { flex-direction: row; flex-wrap: wrap; gap: 4px 12px; width: 100%; }
+  .kds-items { grid-template-columns: 1fr; }
+  .kds-ticket-side .kds-ready { order: 10; }
+}
+
+/* ── Vista por producto ──────────────────────────────────── */
+.kds-batch {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 12px;
+}
+
+.kds-batch-item {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 14px;
+  padding: 14px;
+  border: 1px solid rgb(var(--k-700));
+  border-radius: var(--radius-lg);
+  background: rgb(var(--k-800));
+}
+
+.kds-batch-qty {
+  width: 64px;
+  height: 64px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-lg);
+  background: rgb(var(--kds-area));
+  color: rgb(var(--ink));
+  font-size: 1.8rem;
+  font-weight: 900;
+}
+
+.kds-batch-tables {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.kds-batch-tables span {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgb(var(--k-700));
+  color: rgb(var(--k-200));
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+/* ── Vacío / error ───────────────────────────────────────── */
+.kds-empty {
+  display: grid;
+  place-items: center;
+  gap: 8px;
+  padding: 72px 20px;
+  border: 1px dashed rgb(var(--k-600));
+  border-radius: var(--radius-lg);
+  color: rgb(var(--k-400));
+  text-align: center;
+}
+
+.kds-empty .bi {
+  width: 84px;
+  height: 84px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgb(var(--c-emerald) / 0.14);
+  color: rgb(var(--c-emerald));
+  font-size: 2.4rem;
+}
+
+.kds-empty.is-error .bi {
+  background: rgb(var(--c-rose) / 0.14);
+  color: rgb(var(--c-rose));
+}
+
+.kds-empty strong {
+  color: rgb(var(--k-100));
+  font-size: 1.2rem;
+}
+
+/* ── Responsive ──────────────────────────────────────────── */
+@media (max-width: 639.98px) {
+  .kds-bar {
+    top: calc(var(--shell-topbar) + 4px);
+    gap: 8px;
+  }
+
+  .kds-area { padding-right: 10px; }
+  .kds-area-label,
+  .kds-live-text,
+  .kds-view button span { display: none; }
+  .kds-counters { order: 3; flex-basis: 100%; }
+  .kds-counter { flex: 1 1 0; justify-content: center; padding: 6px 8px; }
+  .kds-tools { margin-left: auto; }
+  .kds-mesa { font-size: 1.15rem; }
+}
+
+/* Pantalla completa: aprovechar todo el espacio en la tableta de cocina */
+:fullscreen .kds { padding: 12px; }
+:fullscreen .kds-bar { top: 8px; }
+

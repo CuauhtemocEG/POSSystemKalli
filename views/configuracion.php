@@ -19,8 +19,9 @@ if (!hasPermission('configuracion', 'editar')) {
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <title>Acceso Denegado - Kalli Jaguar POS</title>
-        <script src="https://cdn.tailwindcss.com"></script>
-        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.7.2/font/bootstrap-icons.css">
+        <link rel="stylesheet" href="<?= asset('css/tokens.css') ?>">
+        <link rel="stylesheet" href="<?= asset('vendor/bootstrap-icons/bootstrap-icons.min.css') ?>">
+        <link rel="stylesheet" href="<?= asset('vendor/tailwind/tailwind.css') ?>">
     </head>
     <body class="bg-slate-900 text-white min-h-screen">
         <?php include 'views/navbar.php'; ?>
@@ -74,19 +75,20 @@ $sesiones_activas = [];
 ?>
 
 <div class="container mx-auto px-4 py-8">
+    <?php renderToolbar(); ?>
     <!-- Pestañas de Configuración -->
     <div class="bg-slate-800 rounded-2xl shadow-2xl border border-slate-600 mb-6">
-        <div class="flex border-b border-slate-600">
-            <button onclick="cambiarTab('email')" id="tab-email" class="tab-button px-6 py-4 text-white font-semibold border-b-2 border-blue-500 bg-slate-700">
+        <div class="flex border-b border-slate-600 overflow-x-auto" role="tablist" style="scrollbar-width:none">
+            <button onclick="cambiarTab('email')" id="tab-email" class="tab-button shrink-0 whitespace-nowrap px-4 sm:px-6 py-3 sm:py-4 text-white font-semibold border-b-2 border-blue-500 bg-slate-700">
                 <i class="bi bi-envelope mr-2"></i>Configuración Email
             </button>
-            <button onclick="cambiarTab('empresa')" id="tab-empresa" class="tab-button px-6 py-4 text-slate-400 font-semibold border-b-2 border-transparent hover:text-white hover:bg-slate-700 transition-colors">
+            <button onclick="cambiarTab('empresa')" id="tab-empresa" class="tab-button shrink-0 whitespace-nowrap px-4 sm:px-6 py-3 sm:py-4 text-slate-400 font-semibold border-b-2 border-transparent hover:text-white hover:bg-slate-700 transition-colors">
                 <i class="bi bi-building mr-2"></i>Información Empresa
             </button>
-            <button onclick="cambiarTab('impresoras')" id="tab-impresoras" class="tab-button px-6 py-4 text-slate-400 font-semibold border-b-2 border-transparent hover:text-white hover:bg-slate-700 transition-colors">
+            <button onclick="cambiarTab('impresoras')" id="tab-impresoras" class="tab-button shrink-0 whitespace-nowrap px-4 sm:px-6 py-3 sm:py-4 text-slate-400 font-semibold border-b-2 border-transparent hover:text-white hover:bg-slate-700 transition-colors">
                 <i class="bi bi-printer mr-2"></i>Impresoras Térmicas
             </button>
-            <button onclick="cambiarTab('sistema')" id="tab-sistema" class="tab-button px-6 py-4 text-slate-400 font-semibold border-b-2 border-transparent hover:text-white hover:bg-slate-700 transition-colors">
+            <button onclick="cambiarTab('sistema')" id="tab-sistema" class="tab-button shrink-0 whitespace-nowrap px-4 sm:px-6 py-3 sm:py-4 text-slate-400 font-semibold border-b-2 border-transparent hover:text-white hover:bg-slate-700 transition-colors">
                 <i class="bi bi-gear mr-2"></i>Sistema
             </button>
         </div>
@@ -230,9 +232,10 @@ $sesiones_activas = [];
                                         <i class="bi bi-key mr-1"></i>Contraseña SMTP
                                     </label>
                                     <input type="password" name="smtp_password"
-                                        value="<?= htmlspecialchars($config_sms['smtp_password'] ?? '') ?>"
-                                        class="w-full px-4 py-3 bg-slate-900 border border-slate-600 rounded-xl text-white placeholder-slate-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                        placeholder="•••••••••••">
+                                        value="" autocomplete="new-password"
+                                        placeholder="<?= !empty($config_sms['smtp_password']) ? '•••••••• guardada · escribe para cambiarla' : 'Contraseña SMTP' ?>"
+                                        class="w-full px-4 py-3 bg-slate-900 border border-slate-600 rounded-xl text-white placeholder-slate-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                                    <small class="text-slate-400">Gmail: usa una «contraseña de aplicación» de 16 letras, no tu contraseña normal</small>
                                 </div>
                             </div>
                         </div>
@@ -789,6 +792,7 @@ $sesiones_activas = [];
         const activeButton = document.getElementById('tab-' + tab);
         activeButton.classList.remove('text-slate-400', 'border-transparent');
         activeButton.classList.add('text-white', 'border-blue-500', 'bg-slate-700');
+        activeButton.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' });
     }
 
     // Toggle SMTP configuration
@@ -818,7 +822,7 @@ $sesiones_activas = [];
                         icon: 'success',
                         title: '¡Configuración guardada!',
                         text: data.message,
-                        confirmButtonColor: '#3B82F6'
+                        confirmButtonColor: 'rgb(var(--accent-500))'
                     }).then(() => {
                         location.reload();
                     });
@@ -827,7 +831,7 @@ $sesiones_activas = [];
                         icon: 'error',
                         title: 'Error',
                         text: data.message || 'Error al guardar la configuración',
-                        confirmButtonColor: '#3B82F6'
+                        confirmButtonColor: 'rgb(var(--accent-500))'
                     });
                 }
             })
@@ -837,7 +841,7 @@ $sesiones_activas = [];
                     icon: 'error',
                     title: 'Error',
                     text: 'Error de conexión al servidor',
-                    confirmButtonColor: '#3B82F6'
+                    confirmButtonColor: 'rgb(var(--accent-500))'
                 });
             });
     });
@@ -859,7 +863,7 @@ $sesiones_activas = [];
                         icon: 'success',
                         title: '¡Información guardada!',
                         text: 'La información de la empresa se ha actualizado correctamente',
-                        confirmButtonColor: '#3B82F6'
+                        confirmButtonColor: 'rgb(var(--accent-500))'
                     }).then(() => {
                         location.reload();
                     });
@@ -868,7 +872,7 @@ $sesiones_activas = [];
                         icon: 'error',
                         title: 'Error',
                         text: data.message || 'Error al guardar la información',
-                        confirmButtonColor: '#3B82F6'
+                        confirmButtonColor: 'rgb(var(--accent-500))'
                     });
                 }
             })
@@ -878,7 +882,7 @@ $sesiones_activas = [];
                     icon: 'error',
                     title: 'Error',
                     text: 'Error de conexión al servidor',
-                    confirmButtonColor: '#3B82F6'
+                    confirmButtonColor: 'rgb(var(--accent-500))'
                 });
             });
     });
@@ -892,7 +896,7 @@ $sesiones_activas = [];
                 icon: 'warning',
                 title: 'Email requerido',
                 text: 'Por favor, configura primero el email del administrador principal',
-                confirmButtonColor: '#3B82F6'
+                confirmButtonColor: 'rgb(var(--accent-500))'
             });
             return;
         }
@@ -924,14 +928,14 @@ $sesiones_activas = [];
                         icon: 'success',
                         title: '¡Email enviado!',
                         text: `Email de prueba enviado correctamente a ${adminEmail1}`,
-                        confirmButtonColor: '#3B82F6'
+                        confirmButtonColor: 'rgb(var(--accent-500))'
                     });
                 } else {
                     Swal.fire({
                         icon: 'error',
                         title: 'Error al enviar email',
                         text: data.message || 'Error desconocido',
-                        confirmButtonColor: '#3B82F6'
+                        confirmButtonColor: 'rgb(var(--accent-500))'
                     });
                 }
             })
@@ -942,7 +946,7 @@ $sesiones_activas = [];
                     icon: 'error',
                     title: 'Error',
                     text: 'Error de conexión al servidor',
-                    confirmButtonColor: '#3B82F6'
+                    confirmButtonColor: 'rgb(var(--accent-500))'
                 });
             });
     }
@@ -953,7 +957,7 @@ $sesiones_activas = [];
             icon: 'info',
             title: 'Actualizando sesiones...',
             text: 'Esta función estará disponible próximamente',
-            confirmButtonColor: '#3B82F6'
+            confirmButtonColor: 'rgb(var(--accent-500))'
         });
     }
 
@@ -962,7 +966,7 @@ $sesiones_activas = [];
             icon: 'info',
             title: 'Limpiando sesiones...',
             text: 'Esta función estará disponible próximamente',
-            confirmButtonColor: '#3B82F6'
+            confirmButtonColor: 'rgb(var(--accent-500))'
         });
     }
 
@@ -971,7 +975,7 @@ $sesiones_activas = [];
             icon: 'info',
             title: 'Limpiando cache...',
             text: 'Esta función estará disponible próximamente',
-            confirmButtonColor: '#3B82F6'
+            confirmButtonColor: 'rgb(var(--accent-500))'
         });
     }
 
@@ -980,7 +984,7 @@ $sesiones_activas = [];
             icon: 'info',
             title: 'Optimizando base de datos...',
             text: 'Esta función estará disponible próximamente',
-            confirmButtonColor: '#3B82F6'
+            confirmButtonColor: 'rgb(var(--accent-500))'
         });
     }
 
@@ -989,7 +993,7 @@ $sesiones_activas = [];
             icon: 'info',
             title: 'Creando respaldo...',
             text: 'Esta función estará disponible próximamente',
-            confirmButtonColor: '#3B82F6'
+            confirmButtonColor: 'rgb(var(--accent-500))'
         });
     }
 
@@ -998,7 +1002,7 @@ $sesiones_activas = [];
             icon: 'info',
             title: 'Limpiando sistema...',
             text: 'Esta función estará disponible próximamente',
-            confirmButtonColor: '#3B82F6'
+            confirmButtonColor: 'rgb(var(--accent-500))'
         });
     }
 
@@ -1007,7 +1011,7 @@ $sesiones_activas = [];
             icon: 'info',
             title: 'Revocando sesión...',
             text: 'Esta función estará disponible próximamente',
-            confirmButtonColor: '#3B82F6'
+            confirmButtonColor: 'rgb(var(--accent-500))'
         });
     }
 
@@ -1038,7 +1042,7 @@ $sesiones_activas = [];
                         icon: 'success',
                         title: '¡Configuración guardada!',
                         text: 'La configuración de impresoras térmicas se ha actualizado correctamente',
-                        confirmButtonColor: '#3B82F6'
+                        confirmButtonColor: 'rgb(var(--accent-500))'
                     }).then(() => {
                         location.reload();
                     });
@@ -1047,7 +1051,7 @@ $sesiones_activas = [];
                         icon: 'error',
                         title: 'Error',
                         text: data.message || 'Error al guardar la configuración de impresoras',
-                        confirmButtonColor: '#3B82F6'
+                        confirmButtonColor: 'rgb(var(--accent-500))'
                     });
                 }
             })
@@ -1057,7 +1061,7 @@ $sesiones_activas = [];
                     icon: 'error',
                     title: 'Error',
                     text: 'Error de conexión al servidor',
-                    confirmButtonColor: '#3B82F6'
+                    confirmButtonColor: 'rgb(var(--accent-500))'
                 });
             });
     });
@@ -1206,7 +1210,7 @@ $sesiones_activas = [];
                             </div>
                         `,
                         width: 600,
-                        confirmButtonColor: '#3B82F6',
+                        confirmButtonColor: 'rgb(var(--accent-500))',
                         confirmButtonText: 'Entendido'
                     });
                 }
@@ -1229,7 +1233,7 @@ $sesiones_activas = [];
                             </ul>
                         </div>
                     `,
-                    confirmButtonColor: '#3B82F6'
+                    confirmButtonColor: 'rgb(var(--accent-500))'
                 });
             });
     }
@@ -1256,7 +1260,7 @@ $sesiones_activas = [];
                 icon: 'warning',
                 title: 'Impresora requerida',
                 text: 'Por favor, configura primero el nombre de la impresora',
-                confirmButtonColor: '#3B82F6'
+                confirmButtonColor: 'rgb(var(--accent-500))'
             });
             return;
         }
@@ -1272,8 +1276,8 @@ $sesiones_activas = [];
             text: 'Se restaurarán los valores por defecto de las impresoras térmicas',
             icon: 'warning',
             showCancelButton: true,
-            confirmButtonColor: '#3B82F6',
-            cancelButtonColor: '#6B7280',
+            confirmButtonColor: 'rgb(var(--accent-500))',
+            cancelButtonColor: 'rgb(var(--k-500))',
             confirmButtonText: 'Sí, resetear',
             cancelButtonText: 'Cancelar'
         }).then((result) => {
@@ -1353,7 +1357,7 @@ $sesiones_activas = [];
                 icon: 'warning',
                 title: 'Logo desactivado',
                 text: 'Primero activa la opción "Mostrar Logo en Tickets"',
-                confirmButtonColor: '#3B82F6'
+                confirmButtonColor: 'rgb(var(--accent-500))'
             });
             return;
         }
@@ -1363,7 +1367,7 @@ $sesiones_activas = [];
                 icon: 'warning',
                 title: 'Sin imagen',
                 text: 'Selecciona una imagen para probar',
-                confirmButtonColor: '#3B82F6'
+                confirmButtonColor: 'rgb(var(--accent-500))'
             });
             return;
         }
@@ -1405,14 +1409,14 @@ $sesiones_activas = [];
                             Tamaño: ${logoTamaño}
                         </p>
                     `,
-                    confirmButtonColor: '#3B82F6'
+                    confirmButtonColor: 'rgb(var(--accent-500))'
                 });
             } else {
                 Swal.fire({
                     icon: 'error',
                     title: 'Error',
                     text: data.error || 'Error al generar el ticket de prueba',
-                    confirmButtonColor: '#3B82F6'
+                    confirmButtonColor: 'rgb(var(--accent-500))'
                 });
             }
         })
@@ -1423,7 +1427,7 @@ $sesiones_activas = [];
                 icon: 'error',
                 title: 'Error de conexión',
                 text: 'No se pudo conectar con el servidor',
-                confirmButtonColor: '#3B82F6'
+                confirmButtonColor: 'rgb(var(--accent-500))'
             });
         });
     }

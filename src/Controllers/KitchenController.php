@@ -134,7 +134,7 @@ class KitchenController extends BaseController {
             $stmt->execute([':id' => $id]);
             
             // Imprimir comanda automáticamente si está configurado
-            if (env('COCINA_AUTO_PRINT')) {
+            if (COCINA_AUTO_PRINT) {
                 // TODO: Llamar a PrintService
             }
             

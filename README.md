@@ -28,26 +28,35 @@ composer install
 
 ```bash
 cp .env.example .env
-# Editar .env con tus valores
-nano .env
+chmod 600 .env
 ```
 
-**Variables principales a configurar:**
-- `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS` - Conexión a base de datos
-- `APP_URL` - URL de la aplicación
-- `APP_ENV` - Entorno (development, production, staging)
-- `THERMAL_PRINTER_PATH` - Ruta de impresora térmica (si aplica)
+Toda la configuración se lee del `.env` mediante `config/env.php` → `config.php`
+(las variables definidas por el servidor, p. ej. `SetEnv` de Apache o Docker, tienen prioridad).
+
+| Variable | Para qué sirve |
+|---|---|
+| `APP_URL` | URL pública sin barra final. Su ruta (`/POSSystemKalli`) se usa para redirecciones, PWA y service worker |
+| `APP_ENV`, `APP_DEBUG` | Entorno y detalle de errores. En producción: `production` y `false` |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS` | Conexión MySQL (MAMP usa el puerto `8889`) |
+| `JWT_SECRET_KEY` | **Obligatorio** en producción, mínimo 32 caracteres (`openssl rand -base64 48`) |
+| `CORS_ALLOWED_ORIGINS` | Orígenes permitidos, separados por coma (agregue la IP de las tablets de la red local) |
+| `MAIL_*` | SMTP de respaldo si no está configurado en el módulo Configuración |
+| `ASSET_VERSION` | Cámbielo en cada despliegue para forzar la recarga de CSS/JS |
+
+Desde PHP use `env('CLAVE', $default)` o las constantes de `config.php`.
+En JavaScript está disponible `window.APP_CONFIG` (solo valores públicos).
 
 ### 4. Crear base de datos
 
 ```bash
 # Crear base de datos
 mysql -u root -p
-> CREATE DATABASE kallijag_pos CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+> CREATE DATABASE kallijaguarpos CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 > EXIT;
 
 # Importar estructura (si existe backup)
-mysql -u root -p kallijag_pos < database/backups/kallijaguarposBU.sql
+mysql -u root -p kallijaguarpos < database/backups/kallijaguarposBU.sql
 ```
 
 ### 5. Acceder a la aplicación
@@ -63,22 +72,59 @@ http://localhost:8888/POSSystemKalli/
 
 ```
 POSSystemKalli/
-├── config/              # Archivos de configuración
-├── database/            # Scripts SQL y backups
-├── docs/                # Documentación
-├── public/              # Archivos públicos (assets, uploads)
-├── storage/             # Datos de tiempo de ejecución (logs, cache)
-├── src/                 # Código fuente
-├── tests/               # Pruebas
-├── views/               # Plantillas HTML/PHP
-├── controllers/         # Lógica de negocio
-├── js/                  # Scripts JavaScript
-├── assets/              # CSS, imágenes, fuentes
-├── api/                 # Endpoints API
-├── auth/                # Sistema de autenticación
-├── fpdf/                # Librería PDF
-└── deprecated/          # Archivos deprecados
+├── index.php            # Router de pantallas (tabla $routes con permisos por rol)
+├── login.php            # Pantalla de inicio de sesión
+├── config.php           # Configuración central (lee .env)
+├── conexion.php         # Conexión PDO
+├── auth-check.php       # Sesión y permisos por rol
+├── config/env.php       # Cargador de .env y helper env()
+├── .env / .env.example  # Variables de entorno (.env no se versiona)
+├── .htaccess            # Bloquea .env, respaldos SQL y carpetas internas
+├── views/               # Pantallas (header.php / navbar.php / footer.php = layout)
+├── controllers/         # Endpoints AJAX en uso por las vistas
+├── api/                 # productController/, promotionsController/, estado_mesas.php
+├── auth/                # Login, logout y verificación de token
+├── includes/            # Clases de soporte (configuración, email, detalle de orden)
+├── src/                 # Arquitectura nueva (Controllers/Services/Models, PSR-4 "POS\")
+├── assets/css/          # tokens.css (paleta), navbar, components, mesas, comandera
+├── assets/vendor/       # Librerías locales (Tailwind compilado, fuentes, iconos, SweetAlert2, Chart.js)
+├── js/                  # auth, PWA, impresión térmica, sonidos
+├── database/backups/    # Respaldos SQL (bloqueados para web)
+├── docs/                # Documentación (docs/historial = notas de reorganizaciones previas)
+└── deprecated/          # Código sin uso conservado como referencia (no se sirve por web)
 ```
+
+### Tema visual
+
+Los colores de toda la app (CSS propio **y** clases de Tailwind `gray`, `slate`, `blue`, etc.)
+salen de `assets/css/tokens.css`. Para cambiar la paleta edite solo ese archivo.
+
+## Funcionamiento sin internet
+
+La app no carga nada de internet: todas las librerías del navegador están en `assets/vendor/`.
+
+| Recurso | Ubicación |
+|---|---|
+| Tailwind CSS (compilado) | `assets/vendor/tailwind/tailwind.css` |
+| Fuentes Montserrat, Inter y Space Grotesk | `assets/vendor/fonts/` |
+| Bootstrap Icons | `assets/vendor/bootstrap-icons/` |
+| SweetAlert2 | `assets/vendor/sweetalert2/` |
+| Chart.js (Reportes) | `assets/vendor/chartjs/` |
+
+Solo se necesita que el servidor local (MAMP/XAMPP) esté encendido y que las tabletas estén en la
+misma red. Lo único que sigue requiriendo internet es el envío de correos (SMTP).
+
+### Recompilar estilos después de agregar clases de Tailwind
+
+Tailwind ya no se compila en el navegador. Si agregas clases nuevas en una vista o en un JS,
+regenera el CSS (requiere Node.js solo en la máquina de desarrollo):
+
+```bash
+npm install          # solo la primera vez
+npm run build:css    # o: npm run watch:css mientras desarrollas
+```
+
+La configuración está en `tailwind.config.js` (la paleta sale de `assets/css/tokens.css`).
 
 ## Características Principales
 
@@ -118,29 +164,7 @@ POSSystemKalli/
 
 ## Configuración de Impresoras Térmicas
 
-En `.env`:
-
-```env
-# Windows
-THERMAL_PRINTER_PATH=LPT1
-# o
-THERMAL_PRINTER_PATH=PRN
-
-# Linux
-THERMAL_PRINTER_PATH=/dev/lp0
-# o
-THERMAL_PRINTER_PATH=/dev/usb/lp0
-
-# macOS
-THERMAL_PRINTER_PATH=/dev/null
-```
-
-Habilitar:
-```env
-THERMAL_PRINTER_ENABLED=true
-THERMAL_PRINT_RETRIES=3
-THERMAL_PRINT_WAIT_MS=1000
-```
+La impresora se configura desde **Configuración → Impresión** dentro de la app (se guarda en la base de datos).
 
 ## Desarrollo
 
@@ -160,15 +184,9 @@ git push origin feature/nombre-feature
 composer test
 ```
 
-### Linter/Format code
-
-```bash
-composer lint
-```
-
 ## Migraciones
 
-Ver `docs/REORGANIZACION.md` para información sobre los cambios recientes en la estructura del proyecto.
+Ver `docs/historial/` para las notas de reorganizaciones anteriores.
 
 ## Troubleshooting
 
@@ -201,8 +219,8 @@ Para soporte, contactar al equipo de desarrollo: Kalli Development Team
 
 ## Versión
 
-Versión actual: **1.0.0**
-Última actualización: 28 de Noviembre, 2025
+Versión actual: **1.1.0**
+Última actualización: 3 de diciembre de 2026
 
 ---
 

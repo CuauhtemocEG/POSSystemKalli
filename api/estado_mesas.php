@@ -1,4 +1,11 @@
 <?php
+require_once __DIR__ . '/../auth-check.php';
+if (!hasPermission('mesas', 'ver')) {
+    http_response_code(403);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['success' => false, 'error' => 'Sin permiso']);
+    exit;
+}
 /**
  * API: Estado de Mesas
  * Retorna el estado actual de todas las mesas en formato JSON

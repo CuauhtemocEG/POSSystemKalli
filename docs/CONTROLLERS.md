@@ -95,11 +95,7 @@ Este documento cataloga todos los controllers del sistema POS Kalli.
 
 | Controller | Función | Estado | Notas |
 |-----------|---------|--------|-------|
-| `reportes/reporte_ordenes_del_dia.php` | Órdenes del día | Activo | Reporte principal |
-| `reportes/reporte_analisis_ventas.php` | Análisis de ventas | Activo | Análisis |
-| `reportes/reporte_analisis_promociones.php` | Análisis de promociones | Activo | Análisis |
-| `reportes/reporte_productos_vendidos.php` | Productos vendidos | Activo | Reporte |
-| `reportes/utf8_fpdf.php` | Utilidad FPDF UTF-8 | Activo | Reporte |
+| `reportes/pdf.php` | Reportes PDF (`tipo`: ventas, productos, ordenes o promociones, `fecha_desde`, `fecha_hasta`, `descargar=1`) — plantilla en `src/Reports/Pdf/` | Activo | Se abre en el visor de Reportes |
 
 ## Controllers NewPos
 

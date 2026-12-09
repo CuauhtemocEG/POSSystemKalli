@@ -1,0 +1,301 @@
+/**
+ * theme-operations-gray.css
+ * Tema gris profesional para vistas de operaciones (Cocina, Bar, Desayunos)
+ * Reemplaza colores Tailwind por paleta gris coherente
+ */
+
+:root {
+  --primary-bg: #1a1a1a;
+  --secondary-bg: #2a2a2a;
+  --tertiary-bg: #3a3a3a;
+  --quaternary-bg: #4a4a4a;
+  --text-primary: #e0e0e0;
+  --text-secondary: #b0b0b0;
+  --text-muted: #808080;
+  --accent-primary: #4a7c8a;
+  --accent-secondary: #7a9aa8;
+  --accent-light: #a0bac8;
+  --border-primary: #3a3a3a;
+  --border-secondary: #4a4a4a;
+  --success-color: #6b9b8a;
+  --warning-color: #b8956a;
+  --error-color: #a8696a;
+  --info-color: #4a7c8a;
+}
+
+/* Container principal */
+.view-wide.operations-view {
+  background-color: var(--primary-bg) !important;
+  color: var(--text-primary) !important;
+}
+
+/* Grid de estadísticas */
+.grid.grid-cols-2.md\:grid-cols-4 {
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+/* Cards de estadísticas - GRIS PROFESIONAL */
+.bg-gradient-to-br {
+  border-radius: 12px !important;
+  border: 1px solid var(--border-secondary) !important;
+  background: linear-gradient(135deg, var(--secondary-bg), var(--tertiary-bg)) !important;
+  color: var(--text-primary) !important;
+  padding: 1rem;
+  backdrop-filter: none !important;
+}
+
+/* Remover colores específicos de Tailwind */
+.from-orange-500\/10 { background: none !important; }
+.to-orange-600\/5 { background: none !important; }
+.border-orange-500\/20 { border-color: var(--border-secondary) !important; }
+.text-orange-400 { color: var(--warning-color) !important; }
+.bg-orange-500\/20 { background-color: var(--tertiary-bg) !important; }
+
+.from-yellow-500\/10 { background: none !important; }
+.to-yellow-600\/5 { background: none !important; }
+.border-yellow-500\/20 { border-color: var(--border-secondary) !important; }
+.text-yellow-400 { color: var(--warning-color) !important; }
+.bg-yellow-500\/20 { background-color: var(--tertiary-bg) !important; }
+
+.from-green-500\/10 { background: none !important; }
+.to-green-600\/5 { background: none !important; }
+.border-green-500\/20 { border-color: var(--border-secondary) !important; }
+.text-green-400 { color: var(--success-color) !important; }
+.bg-green-500\/20 { background-color: var(--tertiary-bg) !important; }
+
+.from-red-500\/10 { background: none !important; }
+.to-red-600\/5 { background: none !important; }
+.border-red-500\/20 { border-color: var(--border-secondary) !important; }
+.text-red-400 { color: var(--error-color) !important; }
+.bg-red-500\/20 { background-color: var(--tertiary-bg) !important; }
+
+/* Texto blanco a gris claro */
+.text-white {
+  color: var(--text-primary) !important;
+}
+
+/* Fondo de texto dimido */
+.text-xs,
+.text-sm {
+  color: var(--text-secondary) !important;
+}
+
+/* Order Cards - Stilo gris */
+.order-card {
+  background-color: var(--secondary-bg) !important;
+  border: 1px solid var(--border-primary) !important;
+  border-radius: 8px !important;
+  color: var(--text-primary) !important;
+  animation: slideInUp 0.4s ease-out;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.order-card:hover {
+  background-color: var(--tertiary-bg) !important;
+  transform: translateY(-4px);
+  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.3);
+  border-color: var(--accent-primary);
+}
+
+/* Product Item */
+.product-item {
+  background-color: var(--tertiary-bg) !important;
+  border: 1px solid var(--border-secondary) !important;
+  border-radius: 6px !important;
+  color: var(--text-secondary) !important;
+  padding: 0.75rem !important;
+  transition: all 0.3s ease;
+  margin-bottom: 0.5rem;
+}
+
+.product-item:hover {
+  background-color: var(--quaternary-bg) !important;
+  border-color: var(--accent-primary) !important;
+  transform: translateX(2px);
+  color: var(--text-primary);
+}
+
+/* Status Badge */
+.status-badge {
+  display: inline-block;
+  padding: 0.4rem 0.8rem;
+  border-radius: 20px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  animation: pulse-soft 2s infinite;
+}
+
+.status-badge.pending {
+  background-color: rgba(184, 149, 106, 0.2);
+  color: var(--warning-color);
+  border: 1px solid rgba(184, 149, 106, 0.3);
+}
+
+.status-badge.in-progress {
+  background-color: rgba(107, 155, 138, 0.2);
+  color: var(--success-color);
+  border: 1px solid rgba(107, 155, 138, 0.3);
+}
+
+.status-badge.completed {
+  background-color: rgba(107, 155, 138, 0.2);
+  color: var(--success-color);
+  border: 1px solid rgba(107, 155, 138, 0.3);
+}
+
+.status-badge.urgent {
+  background-color: rgba(168, 105, 106, 0.2);
+  color: var(--error-color);
+  border: 1px solid rgba(168, 105, 106, 0.3);
+}
+
+/* Grid horizontal */
+.grid-horizontal {
+  display: flex;
+  gap: 1rem;
+  overflow-x: auto;
+  padding: 1rem 0;
+}
+
+/* Botones */
+.btn {
+  border-radius: 6px !important;
+  font-weight: 500 !important;
+  padding: 0.5rem 1rem !important;
+  border: none !important;
+  transition: all 0.3s ease !important;
+}
+
+.btn-primary,
+.btn-info {
+  background-color: var(--accent-primary) !important;
+  color: white !important;
+}
+
+.btn-primary:hover,
+.btn-info:hover {
+  background-color: var(--accent-secondary) !important;
+  box-shadow: 0 4px 8px rgba(74, 124, 138, 0.3) !important;
+}
+
+.btn-success {
+  background-color: var(--success-color) !important;
+  color: white !important;
+}
+
+.btn-success:hover {
+  background-color: #5a8b7a !important;
+}
+
+.btn-danger,
+.btn-warning {
+  background-color: var(--error-color) !important;
+  color: white !important;
+}
+
+.btn-danger:hover,
+.btn-warning:hover {
+  background-color: #985a5a !important;
+}
+
+.btn-secondary {
+  background-color: var(--tertiary-bg) !important;
+  border-color: var(--border-secondary) !important;
+  color: var(--text-secondary) !important;
+}
+
+.btn-secondary:hover {
+  background-color: var(--quaternary-bg) !important;
+  border-color: var(--accent-primary) !important;
+}
+
+/* Badges y pills */
+.badge,
+.pill {
+  padding: 0.4rem 0.6rem;
+  border-radius: 20px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.badge-info {
+  background-color: rgba(74, 124, 138, 0.3);
+  color: var(--accent-light);
+}
+
+.badge-success {
+  background-color: rgba(107, 155, 138, 0.3);
+  color: #9bcbb4;
+}
+
+.badge-warning {
+  background-color: rgba(184, 149, 106, 0.3);
+  color: #d4b896;
+}
+
+.badge-danger {
+  background-color: rgba(168, 105, 106, 0.3);
+  color: #d4a0a1;
+}
+
+/* Animaciones */
+@keyframes slideInUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pulse-soft {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.7;
+  }
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .order-card {
+    padding: 1rem !important;
+  }
+  
+  .grid.grid-cols-2.md\:grid-cols-4 {
+    grid-template-columns: repeat(2, 1fr) !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .grid.grid-cols-2.md\:grid-cols-4 {
+    grid-template-columns: 1fr !important;
+  }
+  
+  .order-card {
+    padding: 0.75rem !important;
+  }
+}
+
+/* Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--secondary-bg);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--accent-primary);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--accent-secondary);
+}
