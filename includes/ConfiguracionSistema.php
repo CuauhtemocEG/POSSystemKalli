@@ -80,7 +80,9 @@ class ConfiguracionSistema {
     
     
     public function tiempoExpiracionPIN() {
-        return (int) $this->obtener('email_pin_expiracion', 300);
+        // Segundos; se acota a 1–60 min por si el valor guardado es inválido
+        $seg = (int) $this->obtener('email_pin_expiracion', 600);
+        return $seg > 0 ? max(60, min(3600, $seg)) : 600;
     }
     
     /**

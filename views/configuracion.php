@@ -57,1381 +57,803 @@ if (!hasPermission('configuracion', 'editar')) {
     exit();
 }
 
-// Obtener conexión a la base de datos
 $pdo = conexion();
 $config = new ConfiguracionSistema($pdo);
-$config_sms = $config->obtenerTodasConfiguraciones();
+$cfg = $config->obtenerTodasConfiguraciones();
+$v = static fn(string $k, $d = '') => (string)($cfg[$k] ?? $d);
+$on = static fn(string $k, string $d = '0') => (string)($cfg[$k] ?? $d) === '1';
+$h = static fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
 
-// Obtener información del sistema
-$info_sistema = [
-    'restaurante_nombre' => $config->obtener('empresa_nombre', 'Restaurante POS'),
-    'version' => '2.0.0',
-    'jwt_expiracion' => '24',
-    'php_version' => phpversion(),
-    'mysql_version' => $pdo->query('SELECT VERSION()')->fetchColumn()
-];
+// ── Estado del correo ──
+$correoActivo = $on('email_habilitado', '1');
+$usaSmtp = $on('use_smtp');
+$smtpHost = $v('smtp_host');
+$smtpListo = $usaSmtp && $smtpHost !== '' && $v('smtp_username') !== '' && $v('smtp_password') !== '';
+$envios = [];
+try {
+    $envios = $pdo->query("SELECT fecha_envio, tipo, destino, estado FROM notificaciones_log WHERE tipo LIKE 'EMAIL%' ORDER BY fecha_envio DESC, id DESC LIMIT 8")->fetchAll(PDO::FETCH_ASSOC);
+} catch (Throwable $e) { /* sin tabla de registro */ }
+$ultimo = $envios[0] ?? null;
+$ultimoOk = $ultimo && $ultimo['estado'] === 'EXITOSO';
+$tiposEnvio = ['EMAIL_PIN' => 'PIN de cancelación', 'EMAIL_TICKET' => 'Ticket', 'EMAIL_PRUEBA' => 'Prueba'];
+$pinMin = max(1, (int)round(((int)$v('email_pin_expiracion', '600')) / 60));
 
-$sesiones_activas = [];
+// ── Impresión ──
+$impAuto = $on('impresion_automatica');
+$impNombre = $v('nombre_impresora');
+$metodo = $v('metodo_impresion', 'local');
+$logoOn = $on('logo_activado', '1');
+$logoImg = $v('logo_imagen', 'LogoBlack.png');
+$logoTam = $v('logo_tamaño', 'grande');
+$logos = []; $otras = [];
+foreach (is_dir('./assets/img/') ? scandir('./assets/img/') : [] as $archivo) {
+    if (!in_array(strtolower(pathinfo($archivo, PATHINFO_EXTENSION)), ['png', 'jpg', 'jpeg', 'gif'], true)) continue;
+    // Las imágenes de productos tienen nombres generados (hex); los logos tienen nombre legible
+    if (preg_match('/^[0-9a-f]{13}( \(\d+\))?\./i', $archivo)) $otras[] = $archivo; else $logos[] = $archivo;
+}
+
+// ── Sistema ──
+$mysqlVersion = '';
+try { $mysqlVersion = (string)$pdo->query('SELECT VERSION()')->fetchColumn(); } catch (Throwable $e) {}
+$accesos = [];
+try {
+    $accesos = $pdo->query("
+        SELECT s.creado_en, s.expires_at, s.revocado, s.ip_address, s.user_agent,
+               u.username, u.nombre_completo, r.nombre AS rol
+        FROM sesiones s
+        LEFT JOIN usuarios u ON u.id = s.usuario_id
+        LEFT JOIN roles r ON r.id = u.rol_id
+        ORDER BY s.id DESC LIMIT 12")->fetchAll(PDO::FETCH_ASSOC);
+} catch (Throwable $e) {}
+$dispositivo = static function (string $ua): string {
+    $os = match (true) {
+        str_contains($ua, 'iPad') => 'iPad',
+        str_contains($ua, 'iPhone') => 'iPhone',
+        str_contains($ua, 'Android') => 'Android',
+        str_contains($ua, 'Windows') => 'Windows',
+        str_contains($ua, 'Mac OS') => 'Mac',
+        str_contains($ua, 'Linux') => 'Linux',
+        default => 'Otro',
+    };
+    $nav = match (true) {
+        str_contains($ua, 'Edg/') => 'Edge',
+        str_contains($ua, 'Chrome/') => 'Chrome',
+        str_contains($ua, 'Firefox/') => 'Firefox',
+        str_contains($ua, 'Safari/') => 'Safari',
+        default => '',
+    };
+    return trim($os . ($nav ? ' · ' . $nav : ''));
+};
+$horasSesion = SESSION_TIMEOUT >= 3600 ? round(SESSION_TIMEOUT / 3600) . ' h' : round(SESSION_TIMEOUT / 60) . ' min';
 ?>
 
-<div class="container mx-auto px-4 py-8">
-    <?php renderToolbar(); ?>
-    <!-- Pestañas de Configuración -->
-    <div class="bg-slate-800 rounded-2xl shadow-2xl border border-slate-600 mb-6">
-        <div class="flex border-b border-slate-600 overflow-x-auto" role="tablist" style="scrollbar-width:none">
-            <button onclick="cambiarTab('email')" id="tab-email" class="tab-button shrink-0 whitespace-nowrap px-4 sm:px-6 py-3 sm:py-4 text-white font-semibold border-b-2 border-blue-500 bg-slate-700">
-                <i class="bi bi-envelope mr-2"></i>Configuración Email
-            </button>
-            <button onclick="cambiarTab('empresa')" id="tab-empresa" class="tab-button shrink-0 whitespace-nowrap px-4 sm:px-6 py-3 sm:py-4 text-slate-400 font-semibold border-b-2 border-transparent hover:text-white hover:bg-slate-700 transition-colors">
-                <i class="bi bi-building mr-2"></i>Información Empresa
-            </button>
-            <button onclick="cambiarTab('impresoras')" id="tab-impresoras" class="tab-button shrink-0 whitespace-nowrap px-4 sm:px-6 py-3 sm:py-4 text-slate-400 font-semibold border-b-2 border-transparent hover:text-white hover:bg-slate-700 transition-colors">
-                <i class="bi bi-printer mr-2"></i>Impresoras Térmicas
-            </button>
-            <button onclick="cambiarTab('sistema')" id="tab-sistema" class="tab-button shrink-0 whitespace-nowrap px-4 sm:px-6 py-3 sm:py-4 text-slate-400 font-semibold border-b-2 border-transparent hover:text-white hover:bg-slate-700 transition-colors">
-                <i class="bi bi-gear mr-2"></i>Sistema
-            </button>
+<div class="ui-page cfg-page">
+  <?php renderToolbar([
+      'meta' => '<span class="app-actionbar-label"><i class="bi bi-sliders"></i>&nbsp;Ajustes del sistema</span>',
+      'actions' => '<span class="ui-badge ui-badge--neutral"><i class="bi bi-person-gear"></i> Solo administración</span>',
+  ]); ?>
+
+  <!-- Resumen -->
+  <section class="ui-stats cfg-stats" aria-label="Estado de la configuración">
+    <div class="ui-stat">
+      <div>
+        <p class="ui-stat-label">Correo</p>
+        <p class="ui-stat-value"><?= !$correoActivo ? 'Apagado' : ($smtpListo ? 'SMTP' : ($usaSmtp ? 'Incompleto' : 'Sin SMTP')) ?></p>
+        <p class="ui-stat-hint"><?= $correoActivo ? ($usaSmtp ? $h($smtpHost ?: 'falta servidor') : 'Activa SMTP para enviar') : 'No se envían PIN por correo' ?></p>
+      </div>
+      <span class="ui-stat-icon <?= $correoActivo && $smtpListo ? 'ui-tone-success' : 'ui-tone-warning' ?>"><i class="bi bi-envelope"></i></span>
+    </div>
+    <div class="ui-stat">
+      <div>
+        <p class="ui-stat-label">Último envío</p>
+        <p class="ui-stat-value"><?= !$ultimo ? 'Sin envíos' : ($ultimoOk ? 'Enviado' : 'Falló') ?></p>
+        <p class="ui-stat-hint"><?= $ultimo ? $h(($tiposEnvio[$ultimo['tipo']] ?? $ultimo['tipo']) . ' · ' . date('d/m H:i', strtotime($ultimo['fecha_envio']))) : 'Haz una prueba' ?></p>
+      </div>
+      <span class="ui-stat-icon <?= !$ultimo ? 'ui-tone-accent' : ($ultimoOk ? 'ui-tone-success' : 'ui-tone-danger') ?>"><i class="bi bi-send"></i></span>
+    </div>
+    <div class="ui-stat">
+      <div>
+        <p class="ui-stat-label">Impresión automática</p>
+        <p class="ui-stat-value"><?= $impAuto ? 'Activa' : 'Apagada' ?></p>
+        <p class="ui-stat-hint"><?= $impAuto ? $h($impNombre ?: 'Sin impresora elegida') : 'Los tickets se imprimen a mano' ?></p>
+      </div>
+      <span class="ui-stat-icon <?= $impAuto ? 'ui-tone-success' : 'ui-tone-accent' ?>"><i class="bi bi-printer"></i></span>
+    </div>
+    <div class="ui-stat">
+      <div>
+        <p class="ui-stat-label">Seguridad de acceso</p>
+        <p class="ui-stat-value"><?= $h($horasSesion) ?></p>
+        <p class="ui-stat-hint">sin uso cierra sesión · <?= (int)MAX_LOGIN_ATTEMPTS ?> intentos</p>
+      </div>
+      <span class="ui-stat-icon ui-tone-accent"><i class="bi bi-shield-lock"></i></span>
+    </div>
+  </section>
+
+  <!-- Pestañas -->
+  <nav class="cfg-tabs" role="tablist" aria-label="Secciones de configuración">
+    <button type="button" role="tab" class="cfg-tab" id="tab-correo" data-tab="correo" aria-controls="panel-correo"><i class="bi bi-envelope"></i><span>Correo</span></button>
+    <button type="button" role="tab" class="cfg-tab" id="tab-empresa" data-tab="empresa" aria-controls="panel-empresa"><i class="bi bi-shop"></i><span>Negocio</span></button>
+    <button type="button" role="tab" class="cfg-tab" id="tab-impresion" data-tab="impresion" aria-controls="panel-impresion"><i class="bi bi-printer"></i><span>Impresión</span></button>
+    <button type="button" role="tab" class="cfg-tab" id="tab-sistema" data-tab="sistema" aria-controls="panel-sistema"><i class="bi bi-cpu"></i><span>Sistema</span></button>
+  </nav>
+
+  <!-- ═══════════════ CORREO ═══════════════ -->
+  <section class="cfg-panel" id="panel-correo" role="tabpanel" aria-labelledby="tab-correo" hidden>
+    <form id="form-email" class="cfg-form" data-cfg-form novalidate autocomplete="off">
+      <input type="hidden" name="accion" value="actualizar_email">
+      <div class="cfg-layout">
+        <div class="cfg-col">
+          <div class="ui-card">
+            <div class="ui-card-header">
+              <h2><i class="bi bi-shield-lock"></i>PIN de cancelación</h2>
+              <small>Quién recibe los códigos para autorizar cancelaciones</small>
+            </div>
+            <div class="ui-card-body cfg-stack">
+              <label class="cfg-toggle">
+                <span class="cfg-toggle-text">
+                  <strong>Enviar PIN por correo</strong>
+                  <small>Si lo apagas, el PIN solo se ve en Autorizaciones.</small>
+                </span>
+                <input type="checkbox" name="email_habilitado" class="cfg-switch" <?= $correoActivo ? 'checked' : '' ?>>
+              </label>
+              <div class="cfg-grid">
+                <div class="cfg-field">
+                  <label for="f-admin1">Administrador principal <em>*</em></label>
+                  <input id="f-admin1" type="email" name="admin_email_1" class="cfg-input" value="<?= $h($v('admin_email_1')) ?>" placeholder="admin@turestaurante.com" required>
+                </div>
+                <div class="cfg-field">
+                  <label for="f-admin2">Administrador secundario</label>
+                  <input id="f-admin2" type="email" name="admin_email_2" class="cfg-input" value="<?= $h($v('admin_email_2')) ?>" placeholder="Opcional">
+                </div>
+                <div class="cfg-field">
+                  <label for="f-pinexp">Vigencia del PIN</label>
+                  <div class="cfg-input-suffix">
+                    <input id="f-pinexp" type="number" name="pin_expiracion" class="cfg-input" min="1" max="60" step="1" value="<?= $pinMin ?>">
+                    <span>min</span>
+                  </div>
+                  <small class="cfg-hint">Entre 1 y 60 minutos.</small>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="ui-card">
+            <div class="ui-card-header">
+              <h2><i class="bi bi-person-badge"></i>Remitente</h2>
+              <small>Cómo aparece el correo en la bandeja</small>
+            </div>
+            <div class="ui-card-body">
+              <div class="cfg-grid">
+                <div class="cfg-field">
+                  <label for="f-fromname">Nombre <em>*</em></label>
+                  <input id="f-fromname" type="text" name="email_from_name" class="cfg-input" value="<?= $h($v('email_from_name', APP_NAME)) ?>" placeholder="Kalli Jaguar" required>
+                </div>
+                <div class="cfg-field">
+                  <label for="f-from">Correo remitente <em>*</em></label>
+                  <input id="f-from" type="email" name="email_from" class="cfg-input" value="<?= $h($v('email_from')) ?>" placeholder="avisos@turestaurante.com" required>
+                  <small class="cfg-hint" id="from-hint">Con SMTP debe ser el mismo correo del usuario SMTP.</small>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
 
-        <!-- Contenido de Pestañas -->
-        <div class="p-6">
-
-            <!-- Configuración de Email -->
-            <div id="content-email" class="tab-content">
-                <h3 class="text-xl font-bold text-white mb-4">
-                    <i class="bi bi-envelope mr-2"></i>Configuración de Email para Autorizaciones
-                </h3>
-                <p class="text-slate-300 mb-6">Configura los emails que recibirán los códigos PIN para autorizar cancelaciones de productos.</p>
-
-                <form id="form-email" class="space-y-6">
-                    <input type="hidden" name="accion" value="actualizar_email">
-
-                    <!-- Configuración de Email Principal -->
-                    <div class="bg-slate-700 rounded-xl p-6 mb-6">
-                        <h4 class="text-lg font-semibold text-white mb-4">
-                            <i class="bi bi-envelope-fill mr-2"></i>Emails de Administradores
-                        </h4>
-                        <p class="text-slate-300 mb-4 text-sm">Los códigos PIN se enviarán por email a estos administradores</p>
-
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-                            <div>
-                                <label class="block text-sm font-medium text-slate-300 mb-2">
-                                    <i class="bi bi-envelope mr-1"></i>Email Administrador Principal *
-                                </label>
-                                <input type="email" name="admin_email_1"
-                                    value="<?= htmlspecialchars($config_sms['admin_email_1'] ?? '') ?>"
-                                    class="w-full px-4 py-3 bg-slate-900 border border-slate-600 rounded-xl text-white placeholder-slate-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                    placeholder="admin@restaurant.com"
-                                    required>
-                                <small class="text-slate-400">Email principal para recibir códigos PIN</small>
-                            </div>
-
-                            <div>
-                                <label class="block text-sm font-medium text-slate-300 mb-2">
-                                    <i class="bi bi-envelope mr-1"></i>Email Administrador Secundario
-                                </label>
-                                <input type="email" name="admin_email_2"
-                                    value="<?= htmlspecialchars($config_sms['admin_email_2'] ?? '') ?>"
-                                    class="w-full px-4 py-3 bg-slate-900 border border-slate-600 rounded-xl text-white placeholder-slate-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                    placeholder="admin2@restaurant.com">
-                                <small class="text-slate-400">Email secundario (opcional)</small>
-                            </div>
-                        </div>
-
-                        <div class="flex items-center space-x-3">
-                            <label class="block text-sm font-medium text-slate-300">
-                                <i class="bi bi-toggle-on mr-1"></i>Sistema de Email Habilitado
-                            </label>
-                            <label class="relative inline-flex items-center cursor-pointer">
-                                <input type="checkbox" name="email_habilitado" class="sr-only peer"
-                                    <?= ($config_sms['email_habilitado'] == '1') ? 'checked' : '' ?>>
-                                <div class="w-11 h-6 bg-slate-600 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-800 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-                            </label>
-                        </div>
-                    </div>
-
-                    <!-- Configuración del Servidor de Email -->
-                    <div class="bg-slate-700 rounded-xl p-6 mb-6">
-                        <h4 class="text-lg font-semibold text-white mb-4">
-                            <i class="bi bi-server mr-2"></i>Configuración del Servidor de Email
-                        </h4>
-                        <p class="text-slate-300 mb-4 text-sm">Configura el servidor que enviará los emails</p>
-
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-                            <div>
-                                <label class="block text-sm font-medium text-slate-300 mb-2">
-                                    <i class="bi bi-person mr-1"></i>Email Remitente *
-                                </label>
-                                <input type="email" name="email_from"
-                                    value="<?= htmlspecialchars($config_sms['email_from'] ?? 'no-reply@restaurant.com') ?>"
-                                    class="w-full px-4 py-3 bg-slate-900 border border-slate-600 rounded-xl text-white placeholder-slate-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                    placeholder="no-reply@turestaurante.com"
-                                    required>
-                                <small class="text-slate-400">Email que aparecerá como remitente</small>
-                            </div>
-
-                            <div>
-                                <label class="block text-sm font-medium text-slate-300 mb-2">
-                                    <i class="bi bi-tag mr-1"></i>Nombre del Remitente *
-                                </label>
-                                <input type="text" name="email_from_name"
-                                    value="<?= htmlspecialchars($config_sms['email_from_name'] ?? 'Sistema POS') ?>"
-                                    class="w-full px-4 py-3 bg-slate-900 border border-slate-600 rounded-xl text-white placeholder-slate-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                    placeholder="Sistema POS Restaurant"
-                                    required>
-                                <small class="text-slate-400">Nombre que aparecerá como remitente</small>
-                            </div>
-                        </div>
-
-                        <div class="border-t border-slate-600 pt-4">
-                            <div class="flex items-center space-x-3 mb-4">
-                                <label class="block text-sm font-medium text-slate-300">
-                                    <i class="bi bi-gear mr-1"></i>Usar SMTP Personalizado
-                                </label>
-                                <label class="relative inline-flex items-center cursor-pointer">
-                                    <input type="checkbox" name="use_smtp" id="use_smtp_toggle" class="sr-only peer"
-                                        <?= ($config_sms['use_smtp'] == '1') ? 'checked' : '' ?>>
-                                    <div class="w-11 h-6 bg-slate-600 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-800 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-                                </label>
-                                <small class="text-slate-400">Desactivar para usar el email del hosting</small>
-                            </div>
-
-                            <div id="smtp_config" class="grid grid-cols-1 md:grid-cols-2 gap-4" style="display: <?= ($config_sms['use_smtp'] == '1') ? 'grid' : 'none' ?>">
-                                <div>
-                                    <label class="block text-sm font-medium text-slate-300 mb-2">
-                                        <i class="bi bi-server mr-1"></i>Servidor SMTP
-                                    </label>
-                                    <input type="text" name="smtp_host"
-                                        value="<?= htmlspecialchars($config_sms['smtp_host'] ?? 'smtp.gmail.com') ?>"
-                                        class="w-full px-4 py-3 bg-slate-900 border border-slate-600 rounded-xl text-white placeholder-slate-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                        placeholder="smtp.gmail.com">
-                                </div>
-
-                                <div>
-                                    <label class="block text-sm font-medium text-slate-300 mb-2">
-                                        <i class="bi bi-plug mr-1"></i>Puerto SMTP
-                                    </label>
-                                    <input type="number" name="smtp_port"
-                                        value="<?= htmlspecialchars($config_sms['smtp_port'] ?? '587') ?>"
-                                        class="w-full px-4 py-3 bg-slate-900 border border-slate-600 rounded-xl text-white placeholder-slate-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                        placeholder="587">
-                                </div>
-
-                                <div>
-                                    <label class="block text-sm font-medium text-slate-300 mb-2">
-                                        <i class="bi bi-person-badge mr-1"></i>Usuario SMTP
-                                    </label>
-                                    <input type="email" name="smtp_username"
-                                        value="<?= htmlspecialchars($config_sms['smtp_username'] ?? '') ?>"
-                                        class="w-full px-4 py-3 bg-slate-900 border border-slate-600 rounded-xl text-white placeholder-slate-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                        placeholder="usuario@gmail.com">
-                                </div>
-
-                                <div>
-                                    <label class="block text-sm font-medium text-slate-300 mb-2">
-                                        <i class="bi bi-key mr-1"></i>Contraseña SMTP
-                                    </label>
-                                    <input type="password" name="smtp_password"
-                                        value="" autocomplete="new-password"
-                                        placeholder="<?= !empty($config_sms['smtp_password']) ? '•••••••• guardada · escribe para cambiarla' : 'Contraseña SMTP' ?>"
-                                        class="w-full px-4 py-3 bg-slate-900 border border-slate-600 rounded-xl text-white placeholder-slate-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent">
-                                    <small class="text-slate-400">Gmail: usa una «contraseña de aplicación» de 16 letras, no tu contraseña normal</small>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Configuración General -->
-                    <div class="bg-slate-700 rounded-xl p-6 mb-6">
-                        <h4 class="text-lg font-semibold text-white mb-4">
-                            <i class="bi bi-gear-fill mr-2"></i>Configuración General
-                        </h4>
-
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                            <div>
-                                <label class="block text-sm font-medium text-slate-300 mb-2">
-                                    <i class="bi bi-clock mr-1"></i>Tiempo de Expiración (minutos)
-                                </label>
-                                <input type="number" name="pin_expiracion" min="1" max="60" step="1"
-                                    value="<?= intval($config_sms['email_pin_expiracion'] ?? 300) / 60 ?>"
-                                    class="w-full px-4 py-3 bg-slate-900 border border-slate-600 rounded-xl text-white placeholder-slate-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent">
-                                <small class="text-slate-400">Tiempo en minutos que será válido el código PIN</small>
-                            </div>
-
-                            <div class="flex items-center space-x-3">
-                                <label class="block text-sm font-medium text-slate-300">
-                                    <i class="bi bi-bug mr-1"></i>Modo de Prueba
-                                </label>
-                                <label class="relative inline-flex items-center cursor-pointer">
-                                    <input type="checkbox" name="usar_modo_prueba" class="sr-only peer"
-                                        <?= ($config_sms['usar_modo_prueba'] == '1') ? 'checked' : '' ?>>
-                                    <div class="w-11 h-6 bg-slate-600 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-800 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-                                </label>
-                                <small class="text-slate-400">Los emails serán simulados en lugar de enviados realmente</small>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Botones de Acción -->
-                    <div class="flex justify-between items-center">
-                        <button type="button" onclick="probarEmail()" class="bg-yellow-600 hover:bg-yellow-700 text-white px-6 py-3 rounded-xl font-semibold transition-colors flex items-center">
-                            <i class="bi bi-envelope-check mr-2"></i>Probar Email
-                        </button>
-
-                        <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white px-8 py-3 rounded-xl font-semibold transition-colors flex items-center">
-                            <i class="bi bi-check-circle mr-2"></i>Guardar Configuración
-                        </button>
-                    </div>
-                </form>
+        <div class="cfg-col">
+          <div class="ui-card">
+            <div class="ui-card-header">
+              <h2><i class="bi bi-hdd-network"></i>Servidor de correo (SMTP)</h2>
+              <span class="ui-badge <?= $smtpListo ? 'ui-badge--success' : 'ui-badge--warning' ?>"><?= $smtpListo ? 'Configurado' : ($usaSmtp ? 'Faltan datos' : 'Apagado') ?></span>
             </div>
+            <div class="ui-card-body cfg-stack">
+              <label class="cfg-toggle">
+                <span class="cfg-toggle-text">
+                  <strong>Usar SMTP</strong>
+                  <small>Necesario para que los correos salgan de verdad.</small>
+                </span>
+                <input type="checkbox" name="use_smtp" id="use_smtp_toggle" class="cfg-switch" <?= $usaSmtp ? 'checked' : '' ?>>
+              </label>
 
-            <!-- Configuración Empresa -->
-            <div id="content-empresa" class="tab-content hidden">
-                <h3 class="text-xl font-bold text-white mb-4">
-                    <i class="bi bi-building mr-2"></i>Información de la Empresa
-                </h3>
-
-                <form id="form-empresa" class="space-y-6">
-                    <input type="hidden" name="accion" value="actualizar_empresa">
-
-                    <div>
-                        <label class="block text-sm font-medium text-slate-300 mb-2">
-                            <i class="bi bi-shop mr-1"></i>Nombre de la Empresa
-                        </label>
-                        <input type="text" name="empresa_nombre"
-                            value="<?= htmlspecialchars($config_sms['empresa_nombre'] ?? 'Restaurante POS') ?>"
-                            class="w-full px-4 py-3 bg-slate-900 border border-slate-600 rounded-xl text-white placeholder-slate-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                            required>
-                    </div>
-
-                    <div>
-                        <label class="block text-sm font-medium text-slate-300 mb-2">
-                            <i class="bi bi-geo-alt mr-1"></i>Dirección
-                        </label>
-                        <textarea name="empresa_direccion" rows="3"
-                            class="w-full px-4 py-3 bg-slate-900 border border-slate-600 rounded-xl text-white placeholder-slate-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                            placeholder="Dirección completa de la empresa"><?= htmlspecialchars($config_sms['empresa_direccion'] ?? '') ?></textarea>
-                    </div>
-
-                    <div>
-                        <label class="block text-sm font-medium text-slate-300 mb-2">
-                            <i class="bi bi-telephone mr-1"></i>Teléfono
-                        </label>
-                        <input type="tel" name="empresa_telefono"
-                            value="<?= htmlspecialchars($config_sms['empresa_telefono'] ?? '') ?>"
-                            class="w-full px-4 py-3 bg-slate-900 border border-slate-600 rounded-xl text-white placeholder-slate-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent">
-                    </div>
-
-                    <div class="flex justify-end">
-                        <button type="submit" class="bg-green-600 hover:bg-green-700 text-white px-6 py-3 rounded-xl font-semibold transition-colors">
-                            <i class="bi bi-check-circle mr-2"></i>Guardar Información
-                        </button>
-                    </div>
-                </form>
-            </div>
-
-            <!-- Configuración de Impresoras Térmicas -->
-            <div id="content-impresoras" class="tab-content hidden">
-                <h3 class="text-xl font-bold text-white mb-4">
-                    <i class="bi bi-printer mr-2"></i>Configuración de Impresoras Térmicas
-                </h3>
-                <p class="text-slate-300 mb-6">Configura las impresoras térmicas para impresión automática de tickets.</p>
-
-                <form id="form-impresoras" class="space-y-6">
-                    <input type="hidden" name="accion" value="actualizar_impresoras">
-
-                    <!-- Configuración General de Impresión Térmica -->
-                    <div class="bg-slate-700 rounded-xl p-6 mb-6">
-                        <h4 class="text-lg font-semibold text-white mb-4">
-                            <i class="bi bi-printer-fill mr-2"></i>Configuración General
-                        </h4>
-                        
-                        <div class="space-y-6">
-                            <!-- Activar impresión automática -->
-                            <div class="flex items-center justify-between p-4 bg-slate-800 rounded-lg">
-                                <div class="flex-1">
-                                    <label class="block text-sm font-medium text-slate-300 mb-1">
-                                        <i class="bi bi-lightning mr-1"></i>Impresión Automática Térmica
-                                    </label>
-                                    <p class="text-slate-400 text-sm">Envía automáticamente los tickets a la impresora térmica configurada</p>
-                                </div>
-                                <label class="relative inline-flex items-center cursor-pointer">
-                                    <input type="checkbox" name="impresion_automatica" id="impresion_automatica" class="sr-only peer"
-                                        <?= ($config_sms['impresion_automatica'] ?? '0') == '1' ? 'checked' : '' ?>>
-                                    <div class="w-11 h-6 bg-slate-600 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-800 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-                                </label>
-                            </div>
-
-                            <!-- Configuración de la impresora -->
-                            <div id="config_impresora" class="space-y-4" style="display: <?= ($config_sms['impresion_automatica'] ?? '0') == '1' ? 'block' : 'none' ?>">
-                                
-                                <!-- Método de impresión -->
-                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    <div>
-                                        <label class="block text-sm font-medium text-slate-300 mb-2">
-                                            <i class="bi bi-gear mr-1"></i>Método de Impresión
-                                        </label>
-                                        <select name="metodo_impresion" id="metodo_impresion" 
-                                            class="w-full px-4 py-3 bg-slate-900 border border-slate-600 rounded-xl text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent">
-                                            <option value="local" <?= ($config_sms['metodo_impresion'] ?? 'local') == 'local' ? 'selected' : '' ?>>Impresora Local (USB/LAN)</option>
-                                            <option value="compartida" <?= ($config_sms['metodo_impresion'] ?? 'local') == 'compartida' ? 'selected' : '' ?>>Impresora Compartida</option>
-                                            <option value="cups" <?= ($config_sms['metodo_impresion'] ?? 'local') == 'cups' ? 'selected' : '' ?>>Sistema CUPS</option>
-                                        </select>
-                                        <small class="text-slate-400">Selecciona cómo está conectada tu impresora térmica</small>
-                                    </div>
-
-                                    <div>
-                                        <label class="block text-sm font-medium text-slate-300 mb-2">
-                                            <i class="bi bi-printer mr-1"></i>Nombre de la Impresora
-                                        </label>
-                                        <input type="text" name="nombre_impresora"
-                                            value="<?= htmlspecialchars($config_sms['nombre_impresora'] ?? '') ?>"
-                                            class="w-full px-4 py-3 bg-slate-900 border border-slate-600 rounded-xl text-white placeholder-slate-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                            placeholder="ThermalPrinter80mm">
-                                        <small class="text-slate-400">Nombre de la impresora en el sistema</small>
-                                    </div>
-                                </div>
-
-                                <!-- Configuración de conexión -->
-                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    <div>
-                                        <label class="block text-sm font-medium text-slate-300 mb-2">
-                                            <i class="bi bi-hdd-network mr-1"></i>IP de la Impresora (Si es LAN)
-                                        </label>
-                                        <input type="text" name="ip_impresora"
-                                            value="<?= htmlspecialchars($config_sms['ip_impresora'] ?? '') ?>"
-                                            class="w-full px-4 py-3 bg-slate-900 border border-slate-600 rounded-xl text-white placeholder-slate-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                            placeholder="192.168.1.100">
-                                        <small class="text-slate-400">Solo si la impresora está en red</small>
-                                    </div>
-
-                                    <div>
-                                        <label class="block text-sm font-medium text-slate-300 mb-2">
-                                            <i class="bi bi-plug mr-1"></i>Puerto (Si es LAN)
-                                        </label>
-                                        <input type="number" name="puerto_impresora"
-                                            value="<?= htmlspecialchars($config_sms['puerto_impresora'] ?? '9100') ?>"
-                                            class="w-full px-4 py-3 bg-slate-900 border border-slate-600 rounded-xl text-white placeholder-slate-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                            placeholder="9100">
-                                        <small class="text-slate-400">Puerto para impresoras de red (típicamente 9100)</small>
-                                    </div>
-                                </div>
-
-                                <!-- Configuración de formato -->
-                                <div class="bg-slate-800 rounded-lg p-4">
-                                    <h5 class="text-white font-semibold mb-3">
-                                        <i class="bi bi-file-earmark-text mr-2"></i>Configuración de Formato
-                                    </h5>
-                                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                        <div>
-                                            <label class="block text-sm font-medium text-slate-300 mb-2">Ancho de Papel (mm)</label>
-                                            <input type="number" name="ancho_papel"
-                                                value="<?= htmlspecialchars($config_sms['ancho_papel'] ?? '80') ?>"
-                                                class="w-full px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white"
-                                                placeholder="80">
-                                        </div>
-                                        <div>
-                                            <label class="block text-sm font-medium text-slate-300 mb-2">Copias por Ticket</label>
-                                            <input type="number" name="copias_ticket"
-                                                value="<?= htmlspecialchars($config_sms['copias_ticket'] ?? '1') ?>"
-                                                min="1" max="5"
-                                                class="w-full px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white"
-                                                placeholder="1">
-                                        </div>
-                                        <div>
-                                            <label class="block text-sm font-medium text-slate-300 mb-2">Corte Automático</label>
-                                            <select name="corte_automatico" 
-                                                class="w-full px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white">
-                                                <option value="1" <?= ($config_sms['corte_automatico'] ?? '1') == '1' ? 'selected' : '' ?>>Activado</option>
-                                                <option value="0" <?= ($config_sms['corte_automatico'] ?? '1') == '0' ? 'selected' : '' ?>>Desactivado</option>
-                                            </select>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <!-- 🔥 NUEVA SECCIÓN: Configuración de Logo -->
-                                <div class="bg-slate-800 rounded-lg p-4">
-                                    <h5 class="text-white font-semibold mb-3">
-                                        <i class="bi bi-image mr-2"></i>Logo del Ticket
-                                    </h5>
-                                    <div class="space-y-4">
-                                        <!-- Activar/Desactivar logo -->
-                                        <div class="flex items-center justify-between p-3 bg-slate-900 rounded-lg">
-                                            <div class="flex-1">
-                                                <label class="block text-sm font-medium text-slate-300 mb-1">
-                                                    <i class="bi bi-image mr-1"></i>Mostrar Logo en Tickets
-                                                </label>
-                                                <p class="text-slate-400 text-xs">Incluir imagen del logo en la parte superior de los tickets</p>
-                                            </div>
-                                            <label class="relative inline-flex items-center cursor-pointer">
-                                                <input type="checkbox" name="logo_activado" id="logo_activado" class="sr-only peer"
-                                                    <?= ($config_sms['logo_activado'] ?? '1') == '1' ? 'checked' : '' ?>>
-                                                <div class="w-11 h-6 bg-slate-600 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-800 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-                                            </label>
-                                        </div>
-
-                                        <!-- Selector de imagen -->
-                                        <div id="config_logo" style="display: <?= ($config_sms['logo_activado'] ?? '1') == '1' ? 'block' : 'none' ?>">
-                                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                                <div>
-                                                    <label class="block text-sm font-medium text-slate-300 mb-2">
-                                                        <i class="bi bi-file-image mr-1"></i>Imagen del Logo
-                                                    </label>
-                                                    <select name="logo_imagen" id="logo_imagen" 
-                                                        class="w-full px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500">
-                                                        <option value="">Seleccionar imagen...</option>
-                                                        <?php
-                                                        // Buscar imágenes en la carpeta assets/img/
-                                                        $rutaImagenes = './assets/img/';
-                                                        $imagenActual = $config_sms['logo_imagen'] ?? 'LogoBlack.png';
-                                                        
-                                                        if (is_dir($rutaImagenes)) {
-                                                            $archivos = scandir($rutaImagenes);
-                                                            foreach ($archivos as $archivo) {
-                                                                if (in_array(strtolower(pathinfo($archivo, PATHINFO_EXTENSION)), ['png', 'jpg', 'jpeg', 'gif'])) {
-                                                                    $selected = ($archivo == $imagenActual) ? 'selected' : '';
-                                                                    echo "<option value=\"$archivo\" $selected>$archivo</option>";
-                                                                }
-                                                            }
-                                                        }
-                                                        ?>
-                                                    </select>
-                                                    <small class="text-slate-400">Selecciona una imagen de la carpeta assets/img/</small>
-                                                </div>
-                                                
-                                                <div>
-                                                    <label class="block text-sm font-medium text-slate-300 mb-2">
-                                                        <i class="bi bi-arrows-angle-expand mr-1"></i>Tamaño del Logo
-                                                    </label>
-                                                    <select name="logo_tamaño" 
-                                                        class="w-full px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white">
-                                                        <option value="pequeño" <?= ($config_sms['logo_tamaño'] ?? 'grande') == 'pequeño' ? 'selected' : '' ?>>Pequeño (120px)</option>
-                                                        <option value="mediano" <?= ($config_sms['logo_tamaño'] ?? 'grande') == 'mediano' ? 'selected' : '' ?>>Mediano (240px)</option>
-                                                        <option value="grande" <?= ($config_sms['logo_tamaño'] ?? 'grande') == 'grande' ? 'selected' : '' ?>>Grande (360px)</option>
-                                                    </select>
-                                                    <small class="text-slate-400">Tamaño de la imagen en el ticket</small>
-                                                </div>
-                                            </div>
-
-                                            <!-- Vista previa del logo -->
-                                            <div class="mt-4">
-                                                <label class="block text-sm font-medium text-slate-300 mb-2">
-                                                    <i class="bi bi-eye mr-1"></i>Vista Previa
-                                                </label>
-                                                <div id="logo_preview" class="bg-slate-900 border border-slate-600 rounded-lg p-4 text-center">
-                                                    <?php 
-                                                    $imagenPreview = $config_sms['logo_imagen'] ?? 'LogoBlack.png';
-                                                    if (file_exists("./assets/img/$imagenPreview")): 
-                                                    ?>
-                                                        <img src="./assets/img/<?= htmlspecialchars($imagenPreview) ?>" 
-                                                             alt="Vista previa del logo" 
-                                                             class="max-w-full max-h-32 mx-auto rounded"
-                                                             id="img_preview">
-                                                        <p class="text-slate-400 text-xs mt-2">Vista previa: <?= htmlspecialchars($imagenPreview) ?></p>
-                                                    <?php else: ?>
-                                                        <div class="text-slate-400">
-                                                            <i class="bi bi-image text-4xl mb-2"></i>
-                                                            <p class="text-sm">Selecciona una imagen para ver la vista previa</p>
-                                                        </div>
-                                                    <?php endif; ?>
-                                                </div>
-                                            </div>
-
-                                            <!-- Botón de prueba -->
-                                            <div class="mt-4">
-                                                <button type="button" onclick="probarLogoTicket()" 
-                                                    class="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-lg font-semibold transition-colors text-sm">
-                                                    <i class="bi bi-printer mr-2"></i>Probar Logo en Ticket
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Detección automática de impresoras -->
-                    <div class="bg-slate-700 rounded-xl p-6 mb-6">
-                        <h4 class="text-lg font-semibold text-white mb-4">
-                            <i class="bi bi-search mr-2"></i>Detección de Impresoras
-                        </h4>
-                        
-                        <div class="space-y-4">
-                            <div class="flex flex-col sm:flex-row gap-3">
-                                <button type="button" onclick="detectarImpresoras()" 
-                                    class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-xl font-semibold transition-colors flex items-center justify-center">
-                                    <i class="bi bi-search mr-2"></i>Detectar Impresoras
-                                </button>
-                                <button type="button" onclick="probarImpresion()" 
-                                    class="bg-green-600 hover:bg-green-700 text-white px-6 py-3 rounded-xl font-semibold transition-colors flex items-center justify-center">
-                                    <i class="bi bi-printer mr-2"></i>Probar Impresión
-                                </button>
-                            </div>
-                            
-                            <div id="resultado_deteccion" class="bg-slate-800 rounded-lg p-4 hidden">
-                                <p class="text-slate-300 mb-2">Impresoras detectadas:</p>
-                                <div id="lista_impresoras"></div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Botones de acción -->
-                    <div class="flex justify-between items-center">
-                        <div class="flex space-x-4">
-                            <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white px-8 py-3 rounded-xl font-semibold transition-colors">
-                                <i class="bi bi-check-circle mr-2"></i>Guardar Configuración
-                            </button>
-                            <button type="button" onclick="resetearConfigImpresoras()" 
-                                class="bg-slate-600 hover:bg-slate-700 text-white px-6 py-3 rounded-xl font-semibold transition-colors">
-                                <i class="bi bi-arrow-clockwise mr-2"></i>Resetear
-                            </button>
-                        </div>
-                        
-                        <div class="text-slate-400 text-sm">
-                            <i class="bi bi-info-circle mr-1"></i>La configuración se aplica inmediatamente
-                        </div>
-                    </div>
-                </form>
-            </div>
-
-            <!-- Información del Sistema -->
-            <div id="content-sistema" class="tab-content hidden">
-                <h3 class="text-xl font-bold text-white mb-6">
-                    <i class="bi bi-info-circle mr-2"></i>Información del Sistema
-                </h3>
-
-                <!-- Información General del Sistema -->
-                <div class="bg-slate-700 rounded-xl p-6 mb-6">
-                    <h4 class="text-lg font-semibold text-white mb-4">
-                        <i class="bi bi-gear-fill mr-2"></i>Información General
-                    </h4>
-                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                        <div class="bg-slate-800 p-4 rounded-lg">
-                            <p class="text-slate-300 text-sm">Restaurante</p>
-                            <p class="text-white font-semibold"><?= htmlspecialchars($info_sistema['restaurante_nombre']) ?></p>
-                        </div>
-                        <div class="bg-slate-800 p-4 rounded-lg">
-                            <p class="text-slate-300 text-sm">Versión del Sistema</p>
-                            <p class="text-white font-semibold">v<?= $info_sistema['version'] ?></p>
-                        </div>
-                        <div class="bg-slate-800 p-4 rounded-lg">
-                            <p class="text-slate-300 text-sm">Expiración JWT</p>
-                            <p class="text-white font-semibold"><?= $info_sistema['jwt_expiracion'] ?> horas</p>
-                        </div>
-                        <div class="bg-slate-800 p-4 rounded-lg">
-                            <p class="text-slate-300 text-sm">PHP Version</p>
-                            <p class="text-white font-semibold"><?= $info_sistema['php_version'] ?></p>
-                        </div>
-                    </div>
+              <div id="smtp_config" class="cfg-stack" <?= $usaSmtp ? '' : 'hidden' ?>>
+                <div class="cfg-presets" role="group" aria-label="Proveedores comunes">
+                  <span>Proveedor:</span>
+                  <button type="button" class="cfg-chip" data-smtp="smtp.titan.email" data-port="465">Titan</button>
+                  <button type="button" class="cfg-chip" data-smtp="smtp.gmail.com" data-port="587">Gmail</button>
+                  <button type="button" class="cfg-chip" data-smtp="smtp.office365.com" data-port="587">Outlook</button>
+                  <button type="button" class="cfg-chip" data-smtp="smtp.zoho.com" data-port="465">Zoho</button>
                 </div>
+                <div class="cfg-grid cfg-grid--host">
+                  <div class="cfg-field">
+                    <label for="f-host">Servidor</label>
+                    <input id="f-host" type="text" name="smtp_host" class="cfg-input" value="<?= $h($smtpHost) ?>" placeholder="smtp.tudominio.com" spellcheck="false" autocapitalize="none">
+                  </div>
+                  <div class="cfg-field">
+                    <label for="f-port">Puerto</label>
+                    <select id="f-port" name="smtp_port" class="cfg-input">
+                      <?php foreach ([465 => '465 · SSL', 587 => '587 · TLS', 25 => '25', 2525 => '2525'] as $p => $txt): ?>
+                        <option value="<?= $p ?>" <?= (int)$v('smtp_port', '465') === $p ? 'selected' : '' ?>><?= $txt ?></option>
+                      <?php endforeach; ?>
+                    </select>
+                  </div>
+                </div>
+                <div class="cfg-field">
+                  <label for="f-user">Usuario (correo completo)</label>
+                  <input id="f-user" type="email" name="smtp_username" class="cfg-input" value="<?= $h($v('smtp_username')) ?>" placeholder="avisos@turestaurante.com" autocomplete="off" spellcheck="false">
+                </div>
+                <div class="cfg-field">
+                  <label for="f-pass">Contraseña</label>
+                  <div class="cfg-pass">
+                    <input id="f-pass" type="password" name="smtp_password" class="cfg-input" value="" autocomplete="new-password"
+                           placeholder="<?= $v('smtp_password') !== '' ? '•••••••• guardada · escribe para cambiarla' : 'Contraseña del buzón' ?>">
+                    <button type="button" class="cfg-eye" data-eye="f-pass" aria-label="Mostrar contraseña"><i class="bi bi-eye"></i></button>
+                  </div>
+                  <small class="cfg-hint" id="pass-hint">Déjala vacía para conservar la guardada. Gmail exige una «contraseña de aplicación».</small>
+                </div>
+              </div>
+            </div>
+          </div>
 
-                <!-- Sesiones Activas -->
-                <div class="bg-slate-700 rounded-xl p-6 mb-6">
-                    <div class="flex justify-between items-center mb-4">
-                        <h4 class="text-lg font-semibold text-white">
-                            <i class="bi bi-person-check mr-2"></i>Sesiones Activas (<?= count($sesiones_activas) ?>)
-                        </h4>
-                        <div class="flex gap-2">
-                            <button onclick="actualizarSesiones()" class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1 rounded text-sm transition-colors">
-                                <i class="bi bi-arrow-clockwise mr-1"></i>Actualizar
-                            </button>
-                            <button onclick="limpiarSesionesExpiradas()" class="bg-yellow-600 hover:bg-yellow-700 text-white px-3 py-1 rounded text-sm transition-colors">
-                                <i class="bi bi-trash mr-1"></i>Limpiar Expiradas
-                            </button>
-                        </div>
+          <div class="ui-card">
+            <div class="ui-card-header">
+              <h2><i class="bi bi-clock-history"></i>Envíos recientes</h2>
+              <small>Últimos <?= count($envios) ?: '' ?> correos</small>
+            </div>
+            <?php if (!$envios): ?>
+              <div class="ui-empty cfg-empty"><i class="bi bi-inbox"></i>Todavía no hay envíos registrados.</div>
+            <?php else: ?>
+              <ul class="cfg-log">
+                <?php foreach ($envios as $e):
+                    $ok = $e['estado'] === 'EXITOSO';
+                    $detalle = $ok ? $e['destino'] : preg_replace('/^ERROR:\s*/', '', $e['estado']); ?>
+                  <li class="<?= $ok ? 'is-ok' : 'is-err' ?>">
+                    <i class="bi <?= $ok ? 'bi-check-circle-fill' : 'bi-x-circle-fill' ?>" aria-hidden="true"></i>
+                    <div>
+                      <strong><?= $h($tiposEnvio[$e['tipo']] ?? $e['tipo']) ?></strong>
+                      <span title="<?= $h($detalle) ?>"><?= $h(mb_strimwidth((string)$detalle, 0, 90, '…')) ?></span>
                     </div>
+                    <time><?= $h(date('d/m H:i', strtotime($e['fecha_envio']))) ?></time>
+                  </li>
+                <?php endforeach; ?>
+              </ul>
+            <?php endif; ?>
+          </div>
+        </div>
+      </div>
 
-                    <?php if (count($sesiones_activas) > 0): ?>
-                        <div class="overflow-x-auto">
-                            <table class="min-w-full divide-y divide-slate-600">
-                                <thead class="bg-slate-800">
-                                    <tr>
-                                        <th class="px-4 py-3 text-left text-xs font-medium text-slate-300 uppercase tracking-wider">Usuario</th>
-                                        <th class="px-4 py-3 text-left text-xs font-medium text-slate-300 uppercase tracking-wider">IP</th>
-                                        <th class="px-4 py-3 text-left text-xs font-medium text-slate-300 uppercase tracking-wider">Dispositivo</th>
-                                        <th class="px-4 py-3 text-left text-xs font-medium text-slate-300 uppercase tracking-wider">Creada</th>
-                                        <th class="px-4 py-3 text-left text-xs font-medium text-slate-300 uppercase tracking-wider">Expira</th>
-                                        <th class="px-4 py-3 text-left text-xs font-medium text-slate-300 uppercase tracking-wider">Acciones</th>
-                                    </tr>
-                                </thead>
-                                <tbody class="bg-slate-700 divide-y divide-slate-600">
-                                    <?php foreach ($sesiones_activas as $sesion): ?>
-                                        <tr>
-                                            <td class="px-4 py-4 whitespace-nowrap">
-                                                <div class="text-sm font-medium text-white">
-                                                    <?= htmlspecialchars($sesion['nombre'] . ' ' . $sesion['apellidos']) ?>
-                                                </div>
-                                                <div class="text-sm text-slate-400">
-                                                    @<?= htmlspecialchars($sesion['username']) ?>
-                                                    <span class="ml-2 px-2 py-1 text-xs rounded-full bg-blue-600 text-white">
-                                                        <?= ucfirst($sesion['role']) ?>
-                                                    </span>
-                                                </div>
-                                            </td>
-                                            <td class="px-4 py-4 whitespace-nowrap text-sm text-white">
-                                                <?= htmlspecialchars($sesion['ip_address']) ?>
-                                            </td>
-                                            <td class="px-4 py-4 whitespace-nowrap text-sm text-white">
-                                                Navegador
-                                            </td>
-                                            <td class="px-4 py-4 whitespace-nowrap text-sm text-white">
-                                                <?= date('d/m/Y H:i', strtotime($sesion['creado_en'])) ?>
-                                            </td>
-                                            <td class="px-4 py-4 whitespace-nowrap text-sm text-white">
-                                                <?= date('d/m/Y H:i', strtotime($sesion['expires_at'])) ?>
-                                            </td>
-                                            <td class="px-4 py-4 whitespace-nowrap text-sm font-medium">
-                                                <button onclick="revocarSesion('<?= $sesion['token_jti'] ?>', '<?= htmlspecialchars($sesion['nombre']) ?>')"
-                                                    class="text-red-400 hover:text-red-300 transition-colors">
-                                                    <i class="bi bi-x-circle mr-1"></i>Revocar
-                                                </button>
-                                            </td>
-                                        </tr>
-                                    <?php endforeach; ?>
-                                </tbody>
-                            </table>
-                        </div>
-                    <?php else: ?>
-                        <div class="text-center py-8 text-slate-400">
-                            <i class="bi bi-person-x text-4xl mb-3"></i>
-                            <p>No hay sesiones activas</p>
-                        </div>
+      <div class="cfg-savebar">
+        <span class="cfg-dirty" data-dirty hidden><i class="bi bi-circle-fill"></i>Cambios sin guardar</span>
+        <div class="cfg-savebar-actions">
+          <button type="button" class="ui-btn" id="btn-probar-email"><i class="bi bi-send-check"></i>Probar correo</button>
+          <button type="submit" class="ui-btn ui-btn--primary"><i class="bi bi-check2"></i>Guardar correo</button>
+        </div>
+      </div>
+    </form>
+  </section>
+
+  <!-- ═══════════════ NEGOCIO ═══════════════ -->
+  <section class="cfg-panel" id="panel-empresa" role="tabpanel" aria-labelledby="tab-empresa" hidden>
+    <form id="form-empresa" class="cfg-form" data-cfg-form novalidate>
+      <input type="hidden" name="accion" value="actualizar_empresa">
+      <div class="cfg-layout">
+        <div class="cfg-col">
+          <div class="ui-card">
+            <div class="ui-card-header">
+              <h2><i class="bi bi-shop"></i>Datos del negocio</h2>
+              <small>Aparecen en tickets impresos y por correo</small>
+            </div>
+            <div class="ui-card-body">
+              <div class="cfg-grid">
+                <div class="cfg-field cfg-span-2">
+                  <label for="f-emp-nombre">Nombre comercial <em>*</em></label>
+                  <input id="f-emp-nombre" type="text" name="empresa_nombre" class="cfg-input" data-preview="nombre" value="<?= $h($v('empresa_nombre', 'Restaurante POS')) ?>" required maxlength="120">
+                </div>
+                <div class="cfg-field">
+                  <label for="f-emp-tel">Teléfono</label>
+                  <input id="f-emp-tel" type="tel" name="empresa_telefono" class="cfg-input" data-preview="telefono" value="<?= $h($v('empresa_telefono')) ?>" placeholder="55 1234 5678" maxlength="40">
+                </div>
+                <div class="cfg-field">
+                  <label for="f-emp-rfc">RFC</label>
+                  <input id="f-emp-rfc" type="text" name="empresa_rfc" class="cfg-input" data-preview="rfc" value="<?= $h($v('empresa_rfc')) ?>" placeholder="Opcional" maxlength="20" autocapitalize="characters">
+                </div>
+                <div class="cfg-field cfg-span-2">
+                  <label for="f-emp-mail">Correo del negocio</label>
+                  <input id="f-emp-mail" type="email" name="empresa_email" class="cfg-input" value="<?= $h($v('empresa_email')) ?>" placeholder="contacto@turestaurante.com" maxlength="160">
+                  <small class="cfg-hint">Recibe los PIN solo si no hay correos de administrador.</small>
+                </div>
+                <div class="cfg-field cfg-span-2">
+                  <label for="f-emp-dir">Dirección</label>
+                  <textarea id="f-emp-dir" name="empresa_direccion" class="cfg-input cfg-textarea" data-preview="direccion" rows="3" placeholder="Calle, número, colonia, ciudad" maxlength="300"><?= $h($v('empresa_direccion')) ?></textarea>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="cfg-col">
+          <div class="ui-card">
+            <div class="ui-card-header">
+              <h2><i class="bi bi-receipt"></i>Vista previa del ticket</h2>
+              <small>Encabezado</small>
+            </div>
+            <div class="ui-card-body">
+              <div class="cfg-ticket" aria-live="polite">
+                <?php if ($logoOn && is_file('./assets/img/' . $logoImg)): ?>
+                  <img src="assets/img/<?= rawurlencode($logoImg) ?>" alt="" class="cfg-ticket-logo">
+                <?php endif; ?>
+                <strong data-out="nombre"><?= $h($v('empresa_nombre', 'Restaurante POS')) ?></strong>
+                <span data-out="direccion"><?= $h($v('empresa_direccion')) ?></span>
+                <span data-out="telefono"><?= $v('empresa_telefono') !== '' ? 'Tel. ' . $h($v('empresa_telefono')) : '' ?></span>
+                <span data-out="rfc"><?= $v('empresa_rfc') !== '' ? 'RFC ' . $h($v('empresa_rfc')) : '' ?></span>
+                <hr>
+                <div class="cfg-ticket-row"><span>1 × Producto</span><span>$0.00</span></div>
+                <div class="cfg-ticket-row cfg-ticket-total"><span>TOTAL</span><span>$0.00</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cfg-savebar">
+        <span class="cfg-dirty" data-dirty hidden><i class="bi bi-circle-fill"></i>Cambios sin guardar</span>
+        <div class="cfg-savebar-actions">
+          <button type="submit" class="ui-btn ui-btn--primary"><i class="bi bi-check2"></i>Guardar datos</button>
+        </div>
+      </div>
+    </form>
+  </section>
+
+  <!-- ═══════════════ IMPRESIÓN ═══════════════ -->
+  <section class="cfg-panel" id="panel-impresion" role="tabpanel" aria-labelledby="tab-impresion" hidden>
+    <form id="form-impresoras" class="cfg-form" data-cfg-form novalidate>
+      <input type="hidden" name="accion" value="actualizar_impresoras">
+      <div class="cfg-layout">
+        <div class="cfg-col">
+          <div class="ui-card">
+            <div class="ui-card-header">
+              <h2><i class="bi bi-printer"></i>Impresora térmica</h2>
+              <span class="ui-badge <?= $impAuto ? 'ui-badge--success' : 'ui-badge--neutral' ?>"><?= $impAuto ? 'Automática' : 'Manual' ?></span>
+            </div>
+            <div class="ui-card-body cfg-stack">
+              <label class="cfg-toggle">
+                <span class="cfg-toggle-text">
+                  <strong>Impresión automática</strong>
+                  <small>Envía los tickets a la impresora sin preguntar.</small>
+                </span>
+                <input type="checkbox" name="impresion_automatica" id="impresion_automatica" class="cfg-switch" <?= $impAuto ? 'checked' : '' ?>>
+              </label>
+              <div id="config_impresora" class="cfg-stack" <?= $impAuto ? '' : 'hidden' ?>>
+                <div class="cfg-grid">
+                  <div class="cfg-field">
+                    <label for="metodo_impresion">Conexión</label>
+                    <select name="metodo_impresion" id="metodo_impresion" class="cfg-input">
+                      <option value="local" <?= $metodo === 'local' ? 'selected' : '' ?>>Local (USB / red)</option>
+                      <option value="compartida" <?= $metodo === 'compartida' ? 'selected' : '' ?>>Compartida</option>
+                      <option value="cups" <?= $metodo === 'cups' ? 'selected' : '' ?>>CUPS</option>
+                    </select>
+                  </div>
+                  <div class="cfg-field">
+                    <label for="f-imp-nombre">Nombre en el sistema</label>
+                    <div class="cfg-input-btn">
+                      <input id="f-imp-nombre" type="text" name="nombre_impresora" class="cfg-input" value="<?= $h($impNombre) ?>" placeholder="ThermalPrinter80mm">
+                      <button type="button" class="ui-btn" id="btn-detectar" title="Detectar impresoras"><i class="bi bi-search"></i><span>Detectar</span></button>
+                    </div>
+                  </div>
+                  <div class="cfg-field">
+                    <label for="f-imp-ip">IP (si es de red)</label>
+                    <input id="f-imp-ip" type="text" name="ip_impresora" class="cfg-input" value="<?= $h($v('ip_impresora')) ?>" placeholder="192.168.1.100" inputmode="decimal">
+                  </div>
+                  <div class="cfg-field">
+                    <label for="f-imp-port">Puerto</label>
+                    <input id="f-imp-port" type="number" name="puerto_impresora" class="cfg-input" value="<?= $h($v('puerto_impresora', '9100')) ?>" placeholder="9100">
+                  </div>
+                </div>
+                <div id="resultado_deteccion" class="cfg-detect" hidden>
+                  <p class="cfg-detect-title" id="detect-title"></p>
+                  <div id="lista_impresoras" class="cfg-detect-list"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="ui-card">
+            <div class="ui-card-header">
+              <h2><i class="bi bi-file-earmark-text"></i>Formato del ticket</h2>
+            </div>
+            <div class="ui-card-body">
+              <div class="cfg-grid cfg-grid--3">
+                <div class="cfg-field">
+                  <label for="f-ancho">Ancho de papel</label>
+                  <select id="f-ancho" name="ancho_papel" class="cfg-input">
+                    <?php foreach (['58' => '58 mm', '80' => '80 mm'] as $k => $txt): ?>
+                      <option value="<?= $k ?>" <?= $v('ancho_papel', '80') === (string)$k ? 'selected' : '' ?>><?= $txt ?></option>
+                    <?php endforeach; ?>
+                    <?php if (!in_array($v('ancho_papel', '80'), ['58', '80'], true)): ?>
+                      <option value="<?= $h($v('ancho_papel')) ?>" selected><?= $h($v('ancho_papel')) ?> mm</option>
                     <?php endif; ?>
+                  </select>
                 </div>
-
-                <!-- Herramientas de Mantenimiento -->
-                <div class="bg-slate-700 rounded-xl p-6">
-                    <h4 class="text-lg font-semibold text-white mb-4">
-                        <i class="bi bi-tools mr-2"></i>Herramientas de Mantenimiento
-                    </h4>
-                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                        <button onclick="limpiarCache()" class="bg-purple-600 hover:bg-purple-700 text-white p-4 rounded-lg transition-colors">
-                            <i class="bi bi-arrow-clockwise text-2xl mb-2"></i>
-                            <p class="font-semibold">Limpiar Cache</p>
-                            <p class="text-sm text-purple-200">Sistema y configuración</p>
-                        </button>
-
-                        <button onclick="optimizarBD()" class="bg-green-600 hover:bg-green-700 text-white p-4 rounded-lg transition-colors">
-                            <i class="bi bi-speedometer2 text-2xl mb-2"></i>
-                            <p class="font-semibold">Optimizar BD</p>
-                            <p class="text-sm text-green-200">Mejorar rendimiento</p>
-                        </button>
-
-                        <button onclick="respaldarBD()" class="bg-blue-600 hover:bg-blue-700 text-white p-4 rounded-lg transition-colors">
-                            <i class="bi bi-download text-2xl mb-2"></i>
-                            <p class="font-semibold">Respaldar BD</p>
-                            <p class="text-sm text-blue-200">Crear copia seguridad</p>
-                        </button>
-
-                        <button onclick="limpiarTodo()" class="bg-red-600 hover:bg-red-700 text-white p-4 rounded-lg transition-colors">
-                            <i class="bi bi-trash text-2xl mb-2"></i>
-                            <p class="font-semibold">Limpiar Todo</p>
-                            <p class="text-sm text-red-200">Cache y sesiones</p>
-                        </button>
-                    </div>
+                <div class="cfg-field">
+                  <label for="f-copias">Copias</label>
+                  <input id="f-copias" type="number" name="copias_ticket" class="cfg-input" min="1" max="5" value="<?= $h($v('copias_ticket', '1')) ?>">
                 </div>
+                <div class="cfg-field">
+                  <label for="f-corte">Corte de papel</label>
+                  <select id="f-corte" name="corte_automatico" class="cfg-input">
+                    <option value="1" <?= $v('corte_automatico', '1') === '1' ? 'selected' : '' ?>>Automático</option>
+                    <option value="0" <?= $v('corte_automatico', '1') === '0' ? 'selected' : '' ?>>Manual</option>
+                  </select>
+                </div>
+              </div>
             </div>
+          </div>
         </div>
-    </div>
 
-    <!-- Estado del Sistema -->
-    <div class="bg-slate-800 rounded-2xl shadow-2xl border border-slate-600">
-        <div class="p-6">
-            <h3 class="text-xl font-bold text-white mb-4">
-                <i class="bi bi-info-circle mr-2"></i>Estado del Sistema
-            </h3>
-
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div class="bg-slate-700 rounded-xl p-4 text-center">
-                    <i class="bi bi-envelope-fill text-3xl text-blue-400 mb-2"></i>
-                    <h4 class="text-white font-semibold mb-1">Sistema de Email</h4>
-                    <span class="text-sm px-3 py-1 rounded-full <?= ($config_sms['email_habilitado'] == '1') ? 'bg-green-900 text-green-300' : 'bg-red-900 text-red-300' ?>">
-                        <?= ($config_sms['email_habilitado'] == '1') ? 'Activo' : 'Inactivo' ?>
-                    </span>
-                </div>
-
-                <div class="bg-slate-700 rounded-xl p-4 text-center">
-                    <i class="bi bi-server text-3xl text-purple-400 mb-2"></i>
-                    <h4 class="text-white font-semibold mb-1">Servidor SMTP</h4>
-                    <span class="text-sm px-3 py-1 rounded-full <?= ($config_sms['use_smtp'] == '1') ? 'bg-blue-900 text-blue-300' : 'bg-gray-900 text-gray-300' ?>">
-                        <?= ($config_sms['use_smtp'] == '1') ? 'SMTP Personalizado' : 'PHP Mail' ?>
-                    </span>
-                </div>
-
-                <div class="bg-slate-700 rounded-xl p-4 text-center">
-                    <i class="bi bi-bug text-3xl text-orange-400 mb-2"></i>
-                    <h4 class="text-white font-semibold mb-1">Modo de Prueba</h4>
-                    <span class="text-sm px-3 py-1 rounded-full <?= ($config_sms['usar_modo_prueba'] == '1') ? 'bg-yellow-900 text-yellow-300' : 'bg-green-900 text-green-300' ?>">
-                        <?= ($config_sms['usar_modo_prueba'] == '1') ? 'Prueba' : 'Producción' ?>
-                    </span>
-                </div>
+        <div class="cfg-col">
+          <div class="ui-card">
+            <div class="ui-card-header">
+              <h2><i class="bi bi-image"></i>Logo del ticket</h2>
             </div>
+            <div class="ui-card-body cfg-stack">
+              <label class="cfg-toggle">
+                <span class="cfg-toggle-text">
+                  <strong>Mostrar logo</strong>
+                  <small>Se imprime arriba del ticket.</small>
+                </span>
+                <input type="checkbox" name="logo_activado" id="logo_activado" class="cfg-switch" <?= $logoOn ? 'checked' : '' ?>>
+              </label>
+              <div id="config_logo" class="cfg-stack" <?= $logoOn ? '' : 'hidden' ?>>
+                <div class="cfg-grid">
+                  <div class="cfg-field">
+                    <label for="logo_imagen">Imagen</label>
+                    <select name="logo_imagen" id="logo_imagen" class="cfg-input">
+                      <option value="">Seleccionar…</option>
+                      <optgroup label="Logos">
+                        <?php foreach ($logos as $a): ?><option value="<?= $h($a) ?>" <?= $a === $logoImg ? 'selected' : '' ?>><?= $h($a) ?></option><?php endforeach; ?>
+                      </optgroup>
+                      <?php if ($otras): ?>
+                      <optgroup label="Otras imágenes">
+                        <?php foreach ($otras as $a): ?><option value="<?= $h($a) ?>" <?= $a === $logoImg ? 'selected' : '' ?>><?= $h($a) ?></option><?php endforeach; ?>
+                      </optgroup>
+                      <?php endif; ?>
+                    </select>
+                  </div>
+                  <div class="cfg-field">
+                    <label for="f-logo-tam">Tamaño</label>
+                    <select id="f-logo-tam" name="logo_tamaño" class="cfg-input">
+                      <option value="pequeño" <?= $logoTam === 'pequeño' ? 'selected' : '' ?>>Pequeño</option>
+                      <option value="mediano" <?= $logoTam === 'mediano' ? 'selected' : '' ?>>Mediano</option>
+                      <option value="grande" <?= $logoTam === 'grande' ? 'selected' : '' ?>>Grande</option>
+                    </select>
+                  </div>
+                </div>
+                <div id="logo_preview" class="cfg-logo-preview" data-size="<?= $h($logoTam) ?>">
+                  <?php if (is_file('./assets/img/' . $logoImg)): ?>
+                    <img src="assets/img/<?= rawurlencode($logoImg) ?>" alt="Vista previa del logo" id="img_preview">
+                  <?php else: ?>
+                    <span class="cfg-logo-empty"><i class="bi bi-image"></i>Elige una imagen</span>
+                  <?php endif; ?>
+                </div>
+                <button type="button" class="ui-btn" id="btn-probar-logo"><i class="bi bi-printer"></i>Imprimir prueba con logo</button>
+              </div>
+            </div>
+          </div>
         </div>
+      </div>
+      <div class="cfg-savebar">
+        <span class="cfg-dirty" data-dirty hidden><i class="bi bi-circle-fill"></i>Cambios sin guardar</span>
+        <div class="cfg-savebar-actions">
+          <button type="button" class="ui-btn" id="btn-probar-impresion"><i class="bi bi-printer"></i>Probar impresión</button>
+          <button type="submit" class="ui-btn ui-btn--primary"><i class="bi bi-check2"></i>Guardar impresión</button>
+        </div>
+      </div>
+    </form>
+  </section>
+
+  <!-- ═══════════════ SISTEMA ═══════════════ -->
+  <section class="cfg-panel" id="panel-sistema" role="tabpanel" aria-labelledby="tab-sistema" hidden>
+    <div class="cfg-layout">
+      <div class="cfg-col">
+        <div class="ui-card">
+          <div class="ui-card-header"><h2><i class="bi bi-info-circle"></i>Información</h2></div>
+          <div class="ui-card-body">
+            <dl class="ui-kv">
+              <div><dt>Sistema</dt><dd><?= $h(APP_NAME) ?> v<?= $h(APP_VERSION) ?></dd></div>
+              <div><dt>Negocio</dt><dd><?= $h($v('empresa_nombre', '—')) ?></dd></div>
+              <div><dt>Zona horaria</dt><dd><?= $h(date_default_timezone_get()) ?> · <?= date('H:i') ?></dd></div>
+              <div><dt>PHP</dt><dd><?= $h(PHP_VERSION) ?></dd></div>
+              <div><dt>Base de datos</dt><dd>MySQL <?= $h(preg_replace('/-.*$/', '', $mysqlVersion)) ?></dd></div>
+              <div><dt>Entorno</dt><dd><?= $h(APP_ENV) ?><?= APP_DEBUG ? ' · depuración' : '' ?></dd></div>
+            </dl>
+          </div>
+        </div>
+        <div class="ui-card">
+          <div class="ui-card-header"><h2><i class="bi bi-shield-check"></i>Seguridad de acceso</h2><small>Se cambian en el archivo .env</small></div>
+          <div class="ui-card-body">
+            <dl class="ui-kv">
+              <div><dt>Cierre por inactividad</dt><dd><?= $h($horasSesion) ?></dd></div>
+              <div><dt>Intentos antes de bloquear</dt><dd><?= (int)MAX_LOGIN_ATTEMPTS ?></dd></div>
+              <div><dt>Duración del bloqueo</dt><dd><?= (int)round(LOGIN_LOCKOUT_TIME / 60) ?> min</dd></div>
+              <div><dt>Conexión</dt><dd><?= app_is_https() ? '<span class="ui-badge ui-badge--success">HTTPS</span>' : '<span class="ui-badge ui-badge--warning">HTTP sin cifrar</span>' ?></dd></div>
+            </dl>
+          </div>
+        </div>
+      </div>
+      <div class="cfg-col">
+        <div class="ui-card">
+          <div class="ui-card-header"><h2><i class="bi bi-person-check"></i>Inicios de sesión recientes</h2><small>Últimos <?= count($accesos) ?></small></div>
+          <?php if (!$accesos): ?>
+            <div class="ui-empty cfg-empty"><i class="bi bi-person-x"></i>Sin registros.</div>
+          <?php else: ?>
+            <ul class="cfg-sessions">
+              <?php foreach ($accesos as $s):
+                  $vigente = !(int)$s['revocado'] && strtotime($s['expires_at']) > time();
+                  $estado = (int)$s['revocado'] ? ['Cerró sesión', 'neutral'] : ($vigente ? ['Vigente', 'success'] : ['Expiró', 'neutral']);
+                  $nombre = $s['nombre_completo'] ?: ($s['username'] ?: 'Usuario eliminado');
+                  $ini = mb_strtoupper(mb_substr(preg_replace('/[^\p{L}]/u', '', $nombre), 0, 1)) ?: '?'; ?>
+                <li>
+                  <span class="cfg-avatar" aria-hidden="true"><?= $h($ini) ?></span>
+                  <div class="cfg-session-main">
+                    <strong><?= $h($nombre) ?></strong>
+                    <span><?= $h(ucfirst((string)$s['rol'])) ?> · <?= $h($dispositivo((string)$s['user_agent'])) ?> · <?= $h($s['ip_address']) ?></span>
+                  </div>
+                  <div class="cfg-session-side">
+                    <span class="ui-badge ui-badge--<?= $estado[1] ?>"><?= $estado[0] ?></span>
+                    <time><?= $h(date('d/m H:i', strtotime($s['creado_en']))) ?></time>
+                  </div>
+                </li>
+              <?php endforeach; ?>
+            </ul>
+          <?php endif; ?>
+        </div>
+      </div>
     </div>
+  </section>
 </div>
 
 <script>
-    // Cambiar pestañas
-    function cambiarTab(tab) {
-        // Ocultar todos los contenidos
-        document.querySelectorAll('.tab-content').forEach(content => {
-            content.classList.add('hidden');
-        });
+(function () {
+  'use strict';
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
+  const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const toast = (icon, title) => Swal.fire({ toast: true, position: 'top-end', icon, title, timer: 2200, showConfirmButton: false, timerProgressBar: true });
+  const ACCENT = 'rgb(var(--accent-500))';
 
-        // Remover clase activa de todos los botones
-        document.querySelectorAll('.tab-button').forEach(button => {
-            button.classList.remove('text-white', 'border-blue-500', 'bg-slate-700');
-            button.classList.add('text-slate-400', 'border-transparent');
-        });
-
-        // Mostrar contenido seleccionado
-        document.getElementById('content-' + tab).classList.remove('hidden');
-
-        // Activar botón seleccionado
-        const activeButton = document.getElementById('tab-' + tab);
-        activeButton.classList.remove('text-slate-400', 'border-transparent');
-        activeButton.classList.add('text-white', 'border-blue-500', 'bg-slate-700');
-        activeButton.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' });
-    }
-
-    // Toggle SMTP configuration
-    document.getElementById('use_smtp_toggle').addEventListener('change', function() {
-        const smtpConfig = document.getElementById('smtp_config');
-        if (this.checked) {
-            smtpConfig.style.display = 'grid';
-        } else {
-            smtpConfig.style.display = 'none';
-        }
+  // ── Pestañas (se recuerdan en la URL: #correo, #empresa…) ──
+  const tabs = $$('.cfg-tab');
+  function abrir(id, foco) {
+    if (!$('#panel-' + id)) id = 'correo';
+    tabs.forEach(t => {
+      const act = t.dataset.tab === id;
+      t.classList.toggle('is-active', act);
+      t.setAttribute('aria-selected', act ? 'true' : 'false');
+      t.tabIndex = act ? 0 : -1;
+      $('#panel-' + t.dataset.tab).hidden = !act;
     });
-
-    // Submit form email
-    document.getElementById('form-email').addEventListener('submit', function(e) {
-        e.preventDefault();
-
-        const formData = new FormData(this);
-
-        fetch('controllers/actualizar_configuracion.php', {
-                method: 'POST',
-                body: formData
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.success) {
-                    Swal.fire({
-                        icon: 'success',
-                        title: '¡Configuración guardada!',
-                        text: data.message,
-                        confirmButtonColor: 'rgb(var(--accent-500))'
-                    }).then(() => {
-                        location.reload();
-                    });
-                } else {
-                    Swal.fire({
-                        icon: 'error',
-                        title: 'Error',
-                        text: data.message || 'Error al guardar la configuración',
-                        confirmButtonColor: 'rgb(var(--accent-500))'
-                    });
-                }
-            })
-            .catch(error => {
-                console.error('Error:', error);
-                Swal.fire({
-                    icon: 'error',
-                    title: 'Error',
-                    text: 'Error de conexión al servidor',
-                    confirmButtonColor: 'rgb(var(--accent-500))'
-                });
-            });
+    if (foco) $('#tab-' + id).focus();
+    history.replaceState(null, '', '#' + id);
+  }
+  tabs.forEach((t, i) => {
+    t.addEventListener('click', () => abrir(t.dataset.tab));
+    t.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      const n = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+      abrir(n.dataset.tab, true);
     });
+  });
+  abrir((location.hash || '#correo').slice(1));
+  window.addEventListener('hashchange', () => abrir((location.hash || '#correo').slice(1)));
 
-    // Submit form empresa
-    document.getElementById('form-empresa').addEventListener('submit', function(e) {
-        e.preventDefault();
+  // ── Mostrar u ocultar secciones según un interruptor ──
+  [['use_smtp_toggle', 'smtp_config'], ['impresion_automatica', 'config_impresora'], ['logo_activado', 'config_logo']].forEach(([sw, box]) => {
+    $('#' + sw).addEventListener('change', e => { $('#' + box).hidden = !e.target.checked; });
+  });
 
-        const formData = new FormData(this);
+  // ── Cambios sin guardar ──
+  const forms = $$('[data-cfg-form]');
+  const snap = f => new URLSearchParams(new FormData(f)).toString();
+  forms.forEach(f => {
+    f.dataset.inicial = snap(f);
+    const marcar = () => { const d = snap(f) !== f.dataset.inicial; f.classList.toggle('is-dirty', d); $('[data-dirty]', f).hidden = !d; };
+    f.addEventListener('input', marcar);
+    f.addEventListener('change', marcar);
+  });
+  window.addEventListener('beforeunload', e => {
+    if (forms.some(f => f.classList.contains('is-dirty'))) { e.preventDefault(); e.returnValue = ''; }
+  });
 
-        fetch('controllers/actualizar_configuracion.php', {
-                method: 'POST',
-                body: formData
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.success) {
-                    Swal.fire({
-                        icon: 'success',
-                        title: '¡Información guardada!',
-                        text: 'La información de la empresa se ha actualizado correctamente',
-                        confirmButtonColor: 'rgb(var(--accent-500))'
-                    }).then(() => {
-                        location.reload();
-                    });
-                } else {
-                    Swal.fire({
-                        icon: 'error',
-                        title: 'Error',
-                        text: data.message || 'Error al guardar la información',
-                        confirmButtonColor: 'rgb(var(--accent-500))'
-                    });
-                }
-            })
-            .catch(error => {
-                console.error('Error:', error);
-                Swal.fire({
-                    icon: 'error',
-                    title: 'Error',
-                    text: 'Error de conexión al servidor',
-                    confirmButtonColor: 'rgb(var(--accent-500))'
-                });
-            });
+  // ── Guardar (los tres formularios usan el mismo controlador) ──
+  forms.forEach(f => f.addEventListener('submit', async e => {
+    e.preventDefault();
+    const invalido = $$('[required]', f).find(i => !i.value.trim() || !i.checkValidity());
+    if (invalido) {
+      const panel = invalido.closest('.cfg-panel');
+      if (panel && panel.hidden) abrir(panel.id.replace('panel-', ''));
+      invalido.focus();
+      invalido.reportValidity();
+      return;
+    }
+    const btn = $('button[type="submit"]', f);
+    const txt = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="cfg-spin"></span>Guardando…';
+    try {
+      const r = await fetch('controllers/actualizar_configuracion.php', { method: 'POST', body: new FormData(f), headers: { 'Accept': 'application/json' } });
+      const data = await r.json();
+      if (data.success) {
+        f.classList.remove('is-dirty');
+        f.dataset.inicial = snap(f);
+        toast('success', data.message || 'Guardado');
+        setTimeout(() => location.reload(), 900);
+      } else {
+        Swal.fire({ icon: 'error', title: 'No se guardó', text: data.message || 'Revisa los datos', confirmButtonColor: ACCENT });
+      }
+    } catch (err) {
+      Swal.fire({ icon: 'error', title: 'Sin conexión', text: 'No se pudo comunicar con el servidor.', confirmButtonColor: ACCENT });
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = txt;
+    }
+  }));
+
+  // ── Ver contraseña ──
+  $$('[data-eye]').forEach(b => b.addEventListener('click', () => {
+    const i = $('#' + b.dataset.eye);
+    const ver = i.type === 'password';
+    i.type = ver ? 'text' : 'password';
+    b.setAttribute('aria-label', ver ? 'Ocultar contraseña' : 'Mostrar contraseña');
+    $('i', b).className = ver ? 'bi bi-eye-slash' : 'bi bi-eye';
+  }));
+
+  // ── Proveedores SMTP: rellenan servidor y puerto ──
+  const host = $('#f-host'), port = $('#f-port'), user = $('#f-user'), from = $('#f-from');
+  function marcarProveedor() {
+    $$('.cfg-chip').forEach(c => c.classList.toggle('is-active', c.dataset.smtp === host.value.trim().toLowerCase()));
+    const gmail = host.value.includes('gmail');
+    $('#pass-hint').textContent = gmail
+      ? 'Gmail: usa una «contraseña de aplicación» de 16 letras, no tu contraseña normal.'
+      : (host.value.includes('titan') ? 'Titan: la misma contraseña con la que entras a Titan Webmail.' : 'Déjala vacía para conservar la guardada.');
+  }
+  $$('.cfg-chip').forEach(c => c.addEventListener('click', () => {
+    host.value = c.dataset.smtp;
+    port.value = c.dataset.port;
+    host.dispatchEvent(new Event('input', { bubbles: true }));
+    marcarProveedor();
+  }));
+  host.addEventListener('input', marcarProveedor);
+  marcarProveedor();
+
+  // Aviso si el remitente no coincide con el usuario SMTP
+  function revisarRemitente() {
+    const distinto = $('#use_smtp_toggle').checked && user.value.trim() && from.value.trim() && user.value.trim().toLowerCase() !== from.value.trim().toLowerCase();
+    $('#from-hint').classList.toggle('is-warn', !!distinto);
+    $('#from-hint').textContent = distinto
+      ? 'No coincide con el usuario SMTP: el servidor puede rechazar el envío.'
+      : 'Con SMTP debe ser el mismo correo del usuario SMTP.';
+  }
+  [user, from, $('#use_smtp_toggle')].forEach(el => el.addEventListener('input', revisarRemitente));
+  $('#use_smtp_toggle').addEventListener('change', revisarRemitente);
+  revisarRemitente();
+
+  // ── Probar correo con lo escrito en el formulario ──
+  $('#btn-probar-email').addEventListener('click', async () => {
+    const f = $('#form-email');
+    const val = n => (f.querySelector(`[name="${n}"]`)?.value || '').trim();
+    const pedir = await Swal.fire({
+      title: 'Enviar correo de prueba',
+      html: '<p style="font-size:.9rem;margin:0 0 6px">Se usan los datos escritos en el formulario, aunque no estén guardados.</p>',
+      input: 'email', inputLabel: 'Enviar a', inputValue: val('admin_email_1'), inputPlaceholder: 'correo@ejemplo.com',
+      showCancelButton: true, confirmButtonText: 'Enviar prueba', cancelButtonText: 'Cancelar', confirmButtonColor: ACCENT,
+      inputValidator: v => (!v ? 'Escribe un correo' : null)
     });
-
-    // Probar email
-    function probarEmail() {
-        const adminEmail1 = document.querySelector('input[name="admin_email_1"]').value;
-
-        if (!adminEmail1) {
-            Swal.fire({
-                icon: 'warning',
-                title: 'Email requerido',
-                text: 'Por favor, configura primero el email del administrador principal',
-                confirmButtonColor: 'rgb(var(--accent-500))'
-            });
-            return;
-        }
-
-        Swal.fire({
-            title: 'Enviando email de prueba...',
-            text: 'Por favor espera',
-            allowOutsideClick: false,
-            didOpen: () => {
-                Swal.showLoading();
-            }
-        });
-
-        fetch('controllers/probar_email.php', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                    email: adminEmail1
-                })
-            })
-            .then(response => response.json())
-            .then(data => {
-                Swal.close();
-
-                if (data.success) {
-                    Swal.fire({
-                        icon: 'success',
-                        title: '¡Email enviado!',
-                        text: `Email de prueba enviado correctamente a ${adminEmail1}`,
-                        confirmButtonColor: 'rgb(var(--accent-500))'
-                    });
-                } else {
-                    Swal.fire({
-                        icon: 'error',
-                        title: 'Error al enviar email',
-                        text: data.message || 'Error desconocido',
-                        confirmButtonColor: 'rgb(var(--accent-500))'
-                    });
-                }
-            })
-            .catch(error => {
-                console.error('Error:', error);
-                Swal.close();
-                Swal.fire({
-                    icon: 'error',
-                    title: 'Error',
-                    text: 'Error de conexión al servidor',
-                    confirmButtonColor: 'rgb(var(--accent-500))'
-                });
-            });
+    if (!pedir.isConfirmed) return;
+    Swal.fire({ title: 'Probando…', text: 'Conectando con el servidor de correo', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    const config = {
+      use_smtp: $('#use_smtp_toggle').checked, smtp_host: val('smtp_host'), smtp_port: val('smtp_port'),
+      smtp_username: val('smtp_username'), smtp_password: f.querySelector('[name="smtp_password"]').value,
+      email_from: val('email_from'), email_from_name: val('email_from_name')
+    };
+    try {
+      const r = await fetch('controllers/probar_email.php', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify({ email: pedir.value, config }) });
+      const data = await r.json();
+      if (data.success && data.warning) {
+        Swal.fire({ icon: 'warning', title: 'No se puede confirmar el envío', text: data.message, confirmButtonColor: ACCENT });
+      } else if (data.success) {
+        Swal.fire({ icon: 'success', title: 'Correo enviado', html: `${esc(data.message)}<br><small>Destino: ${esc(pedir.value)}</small>`, confirmButtonColor: ACCENT });
+      } else {
+        const titulo = data.paso === 'conexion' ? 'No se pudo iniciar sesión en el servidor de correo' : 'No se pudo enviar el correo';
+        const det = data.detalle ? `<details style="margin-top:10px;text-align:left;font-size:.78rem;opacity:.8"><summary>Detalle técnico</summary><code style="white-space:pre-wrap;word-break:break-word">${esc(data.detalle)}</code></details>` : '';
+        Swal.fire({ icon: 'error', title: titulo, html: `<p style="font-size:.92rem">${esc(data.message || 'Error desconocido')}</p>${det}`, confirmButtonColor: ACCENT });
+      }
+    } catch (err) {
+      Swal.fire({ icon: 'error', title: 'Error', text: 'Error de conexión con el sistema', confirmButtonColor: ACCENT });
     }
+  });
 
-    // Funciones de mantenimiento
-    function actualizarSesiones() {
-        Swal.fire({
-            icon: 'info',
-            title: 'Actualizando sesiones...',
-            text: 'Esta función estará disponible próximamente',
-            confirmButtonColor: 'rgb(var(--accent-500))'
-        });
+  // ── Vista previa del ticket (negocio) ──
+  $$('[data-preview]').forEach(i => i.addEventListener('input', () => {
+    const k = i.dataset.preview, val = i.value.trim();
+    const pref = { telefono: 'Tel. ', rfc: 'RFC ' }[k] || '';
+    $(`[data-out="${k}"]`).textContent = val ? pref + val : (k === 'nombre' ? 'Nombre del negocio' : '');
+  }));
+
+  // ── Logo ──
+  const logoSel = $('#logo_imagen'), logoBox = $('#logo_preview');
+  logoSel.addEventListener('change', () => {
+    logoBox.innerHTML = '';
+    if (!logoSel.value) { logoBox.innerHTML = '<span class="cfg-logo-empty"><i class="bi bi-image"></i>Elige una imagen</span>'; return; }
+    const img = new Image();
+    img.alt = 'Vista previa del logo';
+    img.id = 'img_preview';
+    img.onerror = () => { logoBox.innerHTML = '<span class="cfg-logo-empty is-err"><i class="bi bi-exclamation-triangle"></i>No se pudo cargar la imagen</span>'; };
+    img.src = 'assets/img/' + encodeURIComponent(logoSel.value);
+    logoBox.appendChild(img);
+  });
+  $('#f-logo-tam').addEventListener('change', e => { logoBox.dataset.size = e.target.value; });
+
+  $('#btn-probar-logo').addEventListener('click', async () => {
+    if (!logoSel.value) { Swal.fire({ icon: 'warning', title: 'Sin imagen', text: 'Elige una imagen para probar.', confirmButtonColor: ACCENT }); return; }
+    Swal.fire({ title: 'Generando ticket de prueba…', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    try {
+      const r = await fetch('controllers/imprimir_termica.php', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tipo: 'prueba_logo', logo_imagen: logoSel.value, logo_tamaño: $('#f-logo-tam').value, logo_activado: true })
+      });
+      const data = await r.json();
+      Swal.fire(data.success
+        ? { icon: 'success', title: 'Ticket enviado', text: 'Revisa la impresora.', confirmButtonColor: ACCENT }
+        : { icon: 'error', title: 'No se pudo imprimir', text: data.error || 'Error al generar el ticket de prueba', confirmButtonColor: ACCENT });
+    } catch (err) {
+      Swal.fire({ icon: 'error', title: 'Sin conexión', text: 'No se pudo conectar con el servidor.', confirmButtonColor: ACCENT });
     }
+  });
 
-    function limpiarSesionesExpiradas() {
-        Swal.fire({
-            icon: 'info',
-            title: 'Limpiando sesiones...',
-            text: 'Esta función estará disponible próximamente',
-            confirmButtonColor: 'rgb(var(--accent-500))'
-        });
+  // ── Impresoras ──
+  const impNombre = $('#f-imp-nombre');
+  $('#btn-probar-impresion').addEventListener('click', () => {
+    if (!impNombre.value.trim()) {
+      if (!$('#impresion_automatica').checked) { $('#impresion_automatica').click(); }
+      Swal.fire({ icon: 'warning', title: 'Falta la impresora', text: 'Escribe o detecta el nombre de la impresora primero.', confirmButtonColor: ACCENT })
+        .then(() => impNombre.focus());
+      return;
     }
+    imprimirPruebaTermica(impNombre.value.trim());
+  });
 
-    function limpiarCache() {
-        Swal.fire({
-            icon: 'info',
-            title: 'Limpiando cache...',
-            text: 'Esta función estará disponible próximamente',
-            confirmButtonColor: 'rgb(var(--accent-500))'
+  $('#btn-detectar').addEventListener('click', async () => {
+    const btn = $('#btn-detectar'), box = $('#resultado_deteccion'), list = $('#lista_impresoras');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="cfg-spin"></span><span>Buscando…</span>';
+    try {
+      const r = await fetch('controllers/detectar_impresoras.php', { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+      const data = await r.json();
+      list.innerHTML = '';
+      box.hidden = false;
+      const lista = (data.success && Array.isArray(data.impresoras)) ? data.impresoras : [];
+      $('#detect-title').textContent = lista.length
+        ? `${lista.length} impresora(s) en ${data.sistema_operativo || 'el sistema'} · elige una`
+        : `No se encontraron impresoras en ${data.sistema_operativo || 'el sistema'}. Revisa que esté encendida e instalada, o escribe el nombre a mano.`;
+      lista.forEach(p => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'cfg-detect-item' + (p.nombre === impNombre.value ? ' is-active' : '');
+        b.innerHTML = `<i class="bi ${String(p.tipo || '').includes('Térmica') ? 'bi-printer-fill' : 'bi-printer'}"></i>
+          <span><strong>${esc(p.nombre)}</strong><small>${esc(p.tipo || '')}${p.estado ? ' · ' + esc(p.estado) : ''}</small></span>
+          <span class="ui-badge ui-badge--neutral">${esc(p.puerto || '')}</span>`;
+        b.addEventListener('click', () => {
+          impNombre.value = p.nombre;
+          impNombre.dispatchEvent(new Event('input', { bubbles: true }));
+          $$('.cfg-detect-item', list).forEach(x => x.classList.toggle('is-active', x === b));
         });
+        list.appendChild(b);
+      });
+    } catch (err) {
+      box.hidden = false;
+      $('#detect-title').textContent = 'No se pudo detectar: el servidor no respondió.';
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="bi bi-search"></i><span>Detectar</span>';
     }
-
-    function optimizarBD() {
-        Swal.fire({
-            icon: 'info',
-            title: 'Optimizando base de datos...',
-            text: 'Esta función estará disponible próximamente',
-            confirmButtonColor: 'rgb(var(--accent-500))'
-        });
-    }
-
-    function respaldarBD() {
-        Swal.fire({
-            icon: 'info',
-            title: 'Creando respaldo...',
-            text: 'Esta función estará disponible próximamente',
-            confirmButtonColor: 'rgb(var(--accent-500))'
-        });
-    }
-
-    function limpiarTodo() {
-        Swal.fire({
-            icon: 'info',
-            title: 'Limpiando sistema...',
-            text: 'Esta función estará disponible próximamente',
-            confirmButtonColor: 'rgb(var(--accent-500))'
-        });
-    }
-
-    function revocarSesion(token, nombre) {
-        Swal.fire({
-            icon: 'info',
-            title: 'Revocando sesión...',
-            text: 'Esta función estará disponible próximamente',
-            confirmButtonColor: 'rgb(var(--accent-500))'
-        });
-    }
-
-    // Funciones para configuración de impresoras térmicas
-    document.getElementById('impresion_automatica').addEventListener('change', function() {
-        const configImpresora = document.getElementById('config_impresora');
-        if (this.checked) {
-            configImpresora.style.display = 'block';
-        } else {
-            configImpresora.style.display = 'none';
-        }
-    });
-
-    // Submit form impresoras
-    document.getElementById('form-impresoras').addEventListener('submit', function(e) {
-        e.preventDefault();
-
-        const formData = new FormData(this);
-
-        fetch('controllers/actualizar_configuracion.php', {
-                method: 'POST',
-                body: formData
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.success) {
-                    Swal.fire({
-                        icon: 'success',
-                        title: '¡Configuración guardada!',
-                        text: 'La configuración de impresoras térmicas se ha actualizado correctamente',
-                        confirmButtonColor: 'rgb(var(--accent-500))'
-                    }).then(() => {
-                        location.reload();
-                    });
-                } else {
-                    Swal.fire({
-                        icon: 'error',
-                        title: 'Error',
-                        text: data.message || 'Error al guardar la configuración de impresoras',
-                        confirmButtonColor: 'rgb(var(--accent-500))'
-                    });
-                }
-            })
-            .catch(error => {
-                console.error('Error:', error);
-                Swal.fire({
-                    icon: 'error',
-                    title: 'Error',
-                    text: 'Error de conexión al servidor',
-                    confirmButtonColor: 'rgb(var(--accent-500))'
-                });
-            });
-    });
-
-    // Detectar impresoras disponibles - MULTIPLATAFORMA
-    function detectarImpresoras() {
-        Swal.fire({
-            title: '🔍 Detectando impresoras...',
-            html: 'Buscando impresoras térmicas disponibles<br><small class="text-slate-400">Compatible con Windows y macOS</small>',
-            allowOutsideClick: false,
-            didOpen: () => {
-                Swal.showLoading();
-            }
-        });
-
-        fetch('controllers/detectar_impresoras.php', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                }
-            })
-            .then(response => response.json())
-            .then(data => {
-                Swal.close();
-
-                if (data.success && data.impresoras.length > 0) {
-                    const resultadoDiv = document.getElementById('resultado_deteccion');
-                    const listaDiv = document.getElementById('lista_impresoras');
-                    
-                    // Mostrar información del sistema operativo
-                    const sistemaInfo = document.createElement('div');
-                    sistemaInfo.className = 'mb-4 p-3 bg-blue-900/30 border border-blue-500 rounded-lg';
-                    sistemaInfo.innerHTML = `
-                        <div class="flex items-center">
-                            <i class="bi bi-info-circle text-blue-400 mr-2"></i>
-                            <div>
-                                <p class="text-white font-medium">Sistema Operativo: ${data.sistema_operativo}</p>
-                                <p class="text-slate-400 text-sm">${data.total_detectadas} impresora(s) detectada(s)</p>
-                            </div>
-                        </div>
-                    `;
-                    
-                    listaDiv.innerHTML = '';
-                    listaDiv.appendChild(sistemaInfo);
-                    
-                    data.impresoras.forEach(impresora => {
-                        const div = document.createElement('div');
-                        div.className = 'flex items-center justify-between p-3 bg-slate-700 rounded-lg mb-2 hover:bg-slate-600 transition-colors';
-                        
-                        // Icono según tipo de impresora
-                        let icono = 'bi-printer';
-                        let colorIcono = 'text-green-400';
-                        if (impresora.tipo.includes('Térmica')) {
-                            icono = 'bi-printer-fill';
-                            colorIcono = 'text-blue-400';
-                        }
-                        
-                        // Badge según puerto
-                        let badgePuerto = '';
-                        switch(impresora.puerto) {
-                            case 'USB':
-                                badgePuerto = '<span class="text-xs bg-green-900 text-green-300 px-2 py-1 rounded">USB</span>';
-                                break;
-                            case 'WiFi/Red':
-                            case 'Red/IP':
-                                badgePuerto = '<span class="text-xs bg-blue-900 text-blue-300 px-2 py-1 rounded">Red</span>';
-                                break;
-                            case 'Serial':
-                                badgePuerto = '<span class="text-xs bg-yellow-900 text-yellow-300 px-2 py-1 rounded">Serial</span>';
-                                break;
-                            default:
-                                badgePuerto = '<span class="text-xs bg-slate-600 text-slate-300 px-2 py-1 rounded">' + impresora.puerto + '</span>';
-                        }
-                        
-                        div.innerHTML = `
-                            <div class="flex items-center flex-1">
-                                <i class="bi ${icono} ${colorIcono} text-2xl mr-3"></i>
-                                <div class="flex-1">
-                                    <p class="text-white font-medium">${impresora.nombre}</p>
-                                    <div class="flex items-center gap-2 mt-1">
-                                        <p class="text-slate-400 text-sm">${impresora.tipo} - ${impresora.estado}</p>
-                                        ${badgePuerto}
-                                        <span class="text-xs bg-slate-800 text-slate-400 px-2 py-1 rounded">${impresora.sistema || data.sistema_operativo}</span>
-                                    </div>
-                                </div>
-                            </div>
-                            <button onclick="seleccionarImpresora('${impresora.nombre.replace(/'/g, "\\'")}')" 
-                                class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-semibold transition-colors flex items-center">
-                                <i class="bi bi-check-circle mr-2"></i>
-                                Seleccionar
-                            </button>
-                        `;
-                        listaDiv.appendChild(div);
-                    });
-                    
-                    resultadoDiv.classList.remove('hidden');
-                    
-                    // Mensaje de éxito con info del sistema
-                    Swal.fire({
-                        icon: 'success',
-                        title: '¡Impresoras detectadas!',
-                        html: `
-                            <p>Se encontraron <strong>${data.total_detectadas} impresora(s)</strong></p>
-                            <p class="text-sm text-slate-500 mt-2">Sistema: ${data.sistema_operativo}</p>
-                        `,
-                        timer: 2000,
-                        showConfirmButton: false
-                    });
-                } else {
-                    Swal.fire({
-                        icon: 'warning',
-                        title: 'No se encontraron impresoras',
-                        html: `
-                            <p class="mb-3">No se detectaron impresoras térmicas conectadas a tu sistema.</p>
-                            <p class="text-sm text-slate-500 mb-3">Sistema operativo: <strong>${data.sistema_operativo || 'Desconocido'}</strong></p>
-                            <div class="mt-4 text-left bg-blue-50 p-4 rounded-lg border border-blue-200">
-                                <p class="font-semibold mb-3 text-blue-900">📋 Pasos para instalar tu impresora térmica:</p>
-                                <ol class="text-sm list-decimal list-inside space-y-2 text-gray-700">
-                                    ${data.sistema_operativo === 'Windows' ? `
-                                        <li>Conecta la impresora térmica vía USB o red</li>
-                                        <li>Ve a <strong>Configuración → Dispositivos → Impresoras y escáneres</strong></li>
-                                        <li>Click en <strong>Agregar una impresora o escáner</strong></li>
-                                        <li>Selecciona tu impresora térmica de la lista</li>
-                                        <li>Instala los drivers (si el sistema los solicita)</li>
-                                        <li>Anota el <strong>nombre exacto</strong> de la impresora</li>
-                                        <li>Vuelve a hacer click en <strong>Detectar Impresoras</strong></li>
-                                    ` : `
-                                        <li>Conecta la impresora térmica vía USB o red</li>
-                                        <li>Ve a <strong>Preferencias del Sistema → Impresoras y Escáneres</strong></li>
-                                        <li>Click en el botón <strong>+</strong> para agregar</li>
-                                        <li>Selecciona tu impresora térmica de la lista</li>
-                                        <li>macOS detectará automáticamente el tipo (USB/AirPrint/IP)</li>
-                                        <li>Anota el <strong>nombre exacto</strong> de la impresora</li>
-                                        <li>Vuelve a hacer click en <strong>Detectar Impresoras</strong></li>
-                                    `}
-                                </ol>
-                            </div>
-                            <div class="mt-4 text-left bg-yellow-50 p-3 rounded-lg border border-yellow-200">
-                                <p class="font-semibold mb-2 text-yellow-900">⚠️ Si ya está instalada:</p>
-                                <ul class="text-sm list-disc list-inside space-y-1 text-gray-700">
-                                    <li>Verifica que esté <strong>encendida</strong></li>
-                                    <li>Prueba imprimir una página de prueba desde el sistema</li>
-                                    <li>Verifica que no esté en modo "Sin conexión"</li>
-                                    <li>Puedes escribir el nombre manualmente en el campo de configuración</li>
-                                </ul>
-                            </div>
-                        `,
-                        width: 600,
-                        confirmButtonColor: 'rgb(var(--accent-500))',
-                        confirmButtonText: 'Entendido'
-                    });
-                }
-            })
-            .catch(error => {
-                console.error('Error:', error);
-                Swal.close();
-                Swal.fire({
-                    icon: 'error',
-                    title: 'Error de detección',
-                    html: `
-                        <p>Error al detectar impresoras en tu sistema.</p>
-                        <p class="text-sm text-red-500 mt-2">${error.message || 'Error desconocido'}</p>
-                        <div class="mt-4 text-left bg-red-50 p-3 rounded">
-                            <p class="font-semibold mb-2">Posibles causas:</p>
-                            <ul class="text-sm list-disc list-inside space-y-1">
-                                <li>Permisos insuficientes del servidor web</li>
-                                <li>Comandos del sistema bloqueados</li>
-                                <li>Firewall o antivirus interfiriendo</li>
-                            </ul>
-                        </div>
-                    `,
-                    confirmButtonColor: 'rgb(var(--accent-500))'
-                });
-            });
-    }
-
-    // Seleccionar impresora detectada
-    function seleccionarImpresora(nombre) {
-        document.querySelector('input[name="nombre_impresora"]').value = nombre;
-        
-        Swal.fire({
-            icon: 'success',
-            title: 'Impresora seleccionada',
-            text: `Se ha seleccionado la impresora: ${nombre}`,
-            timer: 1500,
-            showConfirmButton: false
-        });
-    }
-
-    // Probar impresión térmica usando el sistema centralizado
-    function probarImpresion() {
-        const nombreImpresora = document.querySelector('input[name="nombre_impresora"]').value;
-        
-        if (!nombreImpresora) {
-            Swal.fire({
-                icon: 'warning',
-                title: 'Impresora requerida',
-                text: 'Por favor, configura primero el nombre de la impresora',
-                confirmButtonColor: 'rgb(var(--accent-500))'
-            });
-            return;
-        }
-
-        // Usar el sistema centralizado de impresión térmica
-        imprimirPruebaTermica(nombreImpresora);
-    }
-
-    // Resetear configuración de impresoras
-    function resetearConfigImpresoras() {
-        Swal.fire({
-            title: '¿Resetear configuración?',
-            text: 'Se restaurarán los valores por defecto de las impresoras térmicas',
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonColor: 'rgb(var(--accent-500))',
-            cancelButtonColor: 'rgb(var(--k-500))',
-            confirmButtonText: 'Sí, resetear',
-            cancelButtonText: 'Cancelar'
-        }).then((result) => {
-            if (result.isConfirmed) {
-                // Resetear valores del formulario
-                document.querySelector('input[name="impresion_automatica"]').checked = false;
-                document.querySelector('select[name="metodo_impresion"]').value = 'local';
-                document.querySelector('input[name="nombre_impresora"]').value = '';
-                document.querySelector('input[name="ip_impresora"]').value = '';
-                document.querySelector('input[name="puerto_impresora"]').value = '9100';
-                document.querySelector('input[name="ancho_papel"]').value = '80';
-                document.querySelector('input[name="copias_ticket"]').value = '1';
-                document.querySelector('select[name="corte_automatico"]').value = '1';
-                
-                // Ocultar configuración avanzada
-                document.getElementById('config_impresora').style.display = 'none';
-                document.getElementById('resultado_deteccion').classList.add('hidden');
-                
-                Swal.fire({
-                    icon: 'success',
-                    title: 'Configuración reseteada',
-                    text: 'Los valores se han restaurado a los valores por defecto',
-                    timer: 1500,
-                    showConfirmButton: false
-                });
-            }
-        });
-    }
-
-    // 🔥 FUNCIONES PARA EL LOGO DEL TICKET
-    
-    // Toggle configuración de logo
-    document.getElementById('logo_activado').addEventListener('change', function() {
-        const configLogo = document.getElementById('config_logo');
-        if (this.checked) {
-            configLogo.style.display = 'block';
-        } else {
-            configLogo.style.display = 'none';
-        }
-    });
-
-    // Cambiar vista previa cuando se selecciona una imagen
-    document.getElementById('logo_imagen').addEventListener('change', function() {
-        const logoPreview = document.getElementById('logo_preview');
-        const imgPreview = document.getElementById('img_preview');
-        
-        if (this.value) {
-            // Crear nueva imagen de vista previa
-            const rutaImagen = './assets/img/' + this.value;
-            logoPreview.innerHTML = `
-                <img src="${rutaImagen}" 
-                     alt="Vista previa del logo" 
-                     class="max-w-full max-h-32 mx-auto rounded"
-                     id="img_preview"
-                     onerror="this.parentElement.innerHTML='<div class=\\'text-red-400\\'>Error: No se pudo cargar la imagen</div>'">
-                <p class="text-slate-400 text-xs mt-2">Vista previa: ${this.value}</p>
-            `;
-        } else {
-            // Sin imagen seleccionada
-            logoPreview.innerHTML = `
-                <div class="text-slate-400">
-                    <i class="bi bi-image text-4xl mb-2"></i>
-                    <p class="text-sm">Selecciona una imagen para ver la vista previa</p>
-                </div>
-            `;
-        }
-    });
-
-    // Probar logo en ticket
-    function probarLogoTicket() {
-        const logoImagen = document.getElementById('logo_imagen').value;
-        const logoTamaño = document.querySelector('select[name="logo_tamaño"]').value;
-        const logoActivado = document.getElementById('logo_activado').checked;
-
-        if (!logoActivado) {
-            Swal.fire({
-                icon: 'warning',
-                title: 'Logo desactivado',
-                text: 'Primero activa la opción "Mostrar Logo en Tickets"',
-                confirmButtonColor: 'rgb(var(--accent-500))'
-            });
-            return;
-        }
-
-        if (!logoImagen) {
-            Swal.fire({
-                icon: 'warning',
-                title: 'Sin imagen',
-                text: 'Selecciona una imagen para probar',
-                confirmButtonColor: 'rgb(var(--accent-500))'
-            });
-            return;
-        }
-
-        Swal.fire({
-            title: 'Generando ticket de prueba...',
-            text: 'Creando ticket con el logo configurado',
-            allowOutsideClick: false,
-            didOpen: () => {
-                Swal.showLoading();
-            }
-        });
-
-        // Enviar datos al controlador de impresión
-        fetch('controllers/imprimir_termica.php', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-                tipo: 'prueba_logo',
-                logo_imagen: logoImagen,
-                logo_tamaño: logoTamaño,
-                logo_activado: logoActivado
-            })
-        })
-        .then(response => response.json())
-        .then(data => {
-            Swal.close();
-            
-            if (data.success) {
-                Swal.fire({
-                    icon: 'success',
-                    title: '¡Ticket generado!',
-                    html: `
-                        <p>Ticket de prueba con logo creado exitosamente</p>
-                        <p class="text-sm text-gray-600 mt-2">
-                            Imagen: ${logoImagen}<br>
-                            Tamaño: ${logoTamaño}
-                        </p>
-                    `,
-                    confirmButtonColor: 'rgb(var(--accent-500))'
-                });
-            } else {
-                Swal.fire({
-                    icon: 'error',
-                    title: 'Error',
-                    text: data.error || 'Error al generar el ticket de prueba',
-                    confirmButtonColor: 'rgb(var(--accent-500))'
-                });
-            }
-        })
-        .catch(error => {
-            console.error('Error:', error);
-            Swal.close();
-            Swal.fire({
-                icon: 'error',
-                title: 'Error de conexión',
-                text: 'No se pudo conectar con el servidor',
-                confirmButtonColor: 'rgb(var(--accent-500))'
-            });
-        });
-    }
+  });
+})();
 </script>
 
-<!-- Incluir sistema de impresión térmica -->
+<!-- Sistema de impresión térmica (imprimirPruebaTermica) -->
 <script src="js/impresion-termica.js"></script>

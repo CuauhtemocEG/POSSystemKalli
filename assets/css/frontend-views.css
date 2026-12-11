@@ -213,10 +213,13 @@ body.app-shell:not(.kiosk-mode) html {
 
   .app-view-promociones,
   .app-view-usuarios,
-  .app-view-configuracion,
-  .app-view-autorizaciones {
+  .app-view-configuracion {
     padding-right: 8px;
     padding-left: 8px;
+  }
+
+  .app-view-autorizaciones {
+    padding: 14px 16px 32px;
   }
 
   .app-view-shell [class*="overflow-x-auto"] {

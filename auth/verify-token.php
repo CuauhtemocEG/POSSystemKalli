@@ -6,7 +6,8 @@ use POS\Auth\JWTAuth;
 
 header('Content-Type: application/json');
 
-$token = $_GET['token'] ?? $_POST['token'] ?? $_COOKIE['jwt_token'] ?? null;
+// El token nunca se acepta por URL (quedaría en historiales y logs)
+$token = $_POST['token'] ?? $_COOKIE['jwt_token'] ?? null;
 
 if (!$token) {
     // Verificar Authorization header

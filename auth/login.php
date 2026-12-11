@@ -1,85 +1,143 @@
 <?php
-require_once '../conexion.php';
-require_once '../src/Auth/JWTAuth.php';
+/**
+ * Inicio de sesión (POST JSON desde login.php).
+ *
+ * Protecciones:
+ *  - Solo POST, solo desde el mismo sitio (Origin/Referer) y con token CSRF de la página de login.
+ *  - Límite de intentos por usuario+IP y por IP (LoginThrottle), con bloqueo temporal.
+ *  - Mensaje genérico: no revela si el usuario existe o si está desactivado.
+ *  - Identificador de sesión nuevo al entrar (evita fijación de sesión).
+ *  - La respuesta no incluye tokens ni datos internos del usuario.
+ */
+require_once __DIR__ . '/../conexion.php';
 
 use POS\Auth\JWTAuth;
+use POS\Auth\LoginThrottle;
 
-// Headers anti-caché
-header('Content-Type: application/json');
+header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 header('Pragma: no-cache');
+header('X-Content-Type-Options: nosniff');
 
-// Nota: session_start() ya se ejecuta en conexion.php
-// No es necesario llamarlo aquí de nuevo
-
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    http_response_code(405);
-    echo json_encode(['success' => false, 'message' => 'Método no permitido']);
+function login_responder(int $status, array $body): void
+{
+    http_response_code($status);
+    echo json_encode($body, JSON_UNESCAPED_UNICODE);
     exit;
 }
 
-$input = json_decode(file_get_contents('php://input'), true);
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    header('Allow: POST');
+    login_responder(405, ['success' => false, 'message' => 'Método no permitido']);
+}
 
-$login = trim($input['login'] ?? $_POST['login'] ?? '');
-$password = $input['password'] ?? $_POST['password'] ?? '';
-$remember = isset($input['remember']) ? (bool)$input['remember'] : false;
+// Mismo sitio: si el navegador manda Origin (o Referer) debe coincidir con el host que atiende
+$origen = $_SERVER['HTTP_ORIGIN'] ?? ($_SERVER['HTTP_REFERER'] ?? '');
+if ($origen !== '') {
+    $puerto = parse_url($origen, PHP_URL_PORT);
+    $hostOrigen = strtolower((string) parse_url($origen, PHP_URL_HOST)) . ($puerto ? ':' . $puerto : '');
+    $hostPropio = strtolower((string) ($_SERVER['HTTP_HOST'] ?? ''));
+    if ($hostOrigen !== $hostPropio && !cors_allowed_origin($_SERVER['HTTP_ORIGIN'] ?? null)) {
+        login_responder(403, ['success' => false, 'message' => 'Origen no permitido']);
+    }
+}
 
-if (empty($login) || empty($password)) {
-    http_response_code(400);
-    echo json_encode([
-        'success' => false, 
-        'message' => 'Login y contraseña son requeridos'
+$input = json_decode((string) file_get_contents('php://input'), true);
+if (!is_array($input)) {
+    login_responder(400, ['success' => false, 'message' => 'Solicitud inválida']);
+}
+
+$csrf = (string) ($input['csrf'] ?? '');
+if ($csrf === '' || empty($_SESSION['login_csrf']) || !hash_equals((string) $_SESSION['login_csrf'], $csrf)) {
+    login_responder(419, [
+        'success' => false,
+        'code'    => 'csrf',
+        'message' => 'La página de inicio expiró. Recárgala e inténtalo de nuevo.',
     ]);
-    exit;
+}
+
+$login    = trim((string) ($input['login'] ?? ''));
+$password = (string) ($input['password'] ?? '');
+
+if ($login === '' || $password === '') {
+    login_responder(400, ['success' => false, 'message' => 'Escribe tu usuario y tu contraseña.']);
+}
+// Límites de longitud: evitan abusar del hash con textos enormes
+if (mb_strlen($login) > 100 || strlen($password) > 256) {
+    login_responder(400, ['success' => false, 'message' => 'Usuario o contraseña incorrectos.']);
+}
+
+$ip = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+$throttle = new LoginThrottle();
+
+if (random_int(1, 50) === 1) {
+    $throttle->gc();
+}
+
+function login_bloqueado(int $segundos): void
+{
+    header('Retry-After: ' . $segundos);
+    login_responder(429, [
+        'success'     => false,
+        'code'        => 'locked',
+        'retry_after' => $segundos,
+        'message'     => 'Demasiados intentos fallidos. Espera ' . (int) ceil($segundos / 60) . ' min antes de volver a intentar.',
+    ]);
+}
+
+$espera = $throttle->lockedFor($login, $ip);
+if ($espera > 0) {
+    login_bloqueado($espera);
 }
 
 try {
-    $pdo = conexion();
-    $jwtAuth = new JWTAuth($pdo);
-    
-    // Limpiar sesión anterior antes de crear una nueva
-    $_SESSION = array();
-    session_destroy();
-    session_start();
-    
-    $result = $jwtAuth->login($login, $password, $remember);
-    
-    if ($result['success']) {
-        // IMPORTANTE: Eliminar cookies antiguas primero
-        setcookie('jwt_token', '', time() - 3600, '/', '', false, true);
-        setcookie('jwt_refresh_token', '', time() - 3600, '/', '', false, true);
-        
-        // Establecer nuevas cookies con el token
-        if ($remember && isset($result['refresh_token'])) {
-            setcookie('jwt_refresh_token', $result['refresh_token'], time() + JWT_REFRESH_TIME, '/', '', false, true);
-        }
-        
-        setcookie('jwt_token', $result['access_token'], $remember ? time() + JWT_EXPIRATION_TIME : 0, '/', '', false, true);
-        
-        // Establecer sesión NUEVA y LIMPIA
-        $_SESSION['user_data'] = [
-            'user_id' => $result['user']['id'],
-            'username' => $result['user']['username'],
-            'nombre' => $result['user']['nombre_completo'] ?? $result['user']['username'],
-            'rol' => $result['user']['rol_nombre'],
-            'permisos' => json_decode($result['user']['permisos'], true)
-        ];
-        $_SESSION['authenticated'] = true;
-        $_SESSION['login_time'] = time();
-        $_SESSION['user_checked_at'] = time();
-        $_SESSION['authenticated'] = true;
-        
-        echo json_encode($result);
-    } else {
-        http_response_code(401);
-        echo json_encode($result);
-    }
-    
-} catch (Exception $e) {
-    http_response_code(500);
-    echo json_encode([
-        'success' => false,
-        'message' => 'Error interno del servidor'
-    ]);
-    error_log("Error en login: " . $e->getMessage());
+    $jwtAuth = new JWTAuth(conexion());
+    $result = $jwtAuth->login($login, $password, false);
+} catch (Throwable $e) {
+    error_log('Error en login: ' . $e->getMessage());
+    login_responder(500, ['success' => false, 'message' => 'Error interno del servidor. Inténtalo de nuevo.']);
 }
+
+if (empty($result['success'])) {
+    $f = $throttle->fail($login, $ip);
+    if ($f['locked_for'] > 0) {
+        login_bloqueado($f['locked_for']);
+    }
+    $msg = 'Usuario o contraseña incorrectos.';
+    if ($f['remaining'] <= 2) {
+        $msg .= $f['remaining'] === 1 ? ' Te queda 1 intento.' : ' Te quedan ' . $f['remaining'] . ' intentos.';
+    }
+    login_responder(401, ['success' => false, 'code' => 'invalid', 'remaining' => $f['remaining'], 'message' => $msg]);
+}
+
+$throttle->clear($login, $ip);
+
+// Sesión nueva y limpia, con identificador nuevo
+$_SESSION = [];
+session_regenerate_id(true);
+
+$user = $result['user'];
+$_SESSION['user_data'] = [
+    'user_id'  => $user['id'],
+    'username' => $user['username'],
+    'nombre'   => $user['nombre_completo'] ?? $user['username'],
+    'rol'      => $user['rol_nombre'],
+    'permisos' => json_decode((string) $user['permisos'], true),
+];
+$_SESSION['authenticated']   = true;
+$_SESSION['login_time']      = time();
+$_SESSION['last_activity']   = time();
+$_SESSION['user_checked_at'] = time();
+
+// Token JWT en cookie HttpOnly (lo usan la API v1 y el middleware); nunca viaja en el JSON
+setcookie('jwt_refresh_token', '', auth_cookie_options(time() - 3600));
+setcookie('jwt_token', $result['access_token'], auth_cookie_options(0));
+
+login_responder(200, [
+    'success'  => true,
+    'user'     => [
+        'nombre_completo' => $user['nombre_completo'] ?? $user['username'],
+        'rol'             => $user['rol_nombre'],
+    ],
+    'redirect' => 'index.php',
+]);

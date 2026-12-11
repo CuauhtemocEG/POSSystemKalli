@@ -1,5 +1,6 @@
 <?php
 require_once 'auth-check.php';
+require_once __DIR__ . '/../includes/ConfiguracionSistema.php';
 
 use POS\Orders\Cancellations;
 
@@ -10,42 +11,66 @@ if (!hasPermission('configuracion', 'ver')) {
 
 $pdo = conexion();
 $esAutorizador = Cancellations::canAuthorize();
+$verPin = Cancellations::canSeePin();
+$verHistorial = (getUserInfo()['rol'] ?? '') === 'administrador';
+$vista = ($verHistorial && ($_GET['vista'] ?? '') === 'historial') ? 'historial' : 'solicitudes';
 $cx = new Cancellations($pdo);
 $tablaError = false;
 try {
     $cx->expire();
     $solicitudes = $cx->pending();
-    $verHistorial = (getUserInfo()['rol'] ?? '') === 'administrador';
-    $historial = $verHistorial ? $cx->recent() : [];
+    $historial = ($verHistorial && $vista === 'solicitudes') ? $cx->recent() : [];
 } catch (PDOException $e) {
     error_log('autorizaciones: ' . $e->getMessage());
     $tablaError = true;
     $solicitudes = $historial = [];
 }
+$nPend = count($solicitudes);
+$minPin = (int)round((new ConfiguracionSistema($pdo))->tiempoExpiracionPIN() / 60);
 
 ?>
 <div class="ui-page cx-page">
   <?php renderToolbar([
-    'meta' => '<span class="app-actionbar-label"><span class="cx-live" id="cx-live"></span>'
-            . '<span id="cx-count">' . count($solicitudes) . '</span>&nbsp;pendiente(s) · se actualiza solo</span>',
-    'actions' => $esAutorizador
-        ? '<span class="ui-badge ui-badge--info"><i class="bi bi-shield-lock"></i> Puedes autorizar</span>'
+    'meta' => $vista === 'historial'
+        ? '<span class="app-actionbar-label cx-status"><i class="bi bi-journal-text"></i>&nbsp;Historial de cancelaciones</span>'
+        : '<span class="app-actionbar-label cx-status"><span class="cx-live" id="cx-live"></span>'
+            . '<b id="cx-count">' . $nPend . '</b> <span id="cx-count-label">' . ($nPend === 1 ? 'solicitud pendiente' : 'solicitudes pendientes') . '</span>'
+            . '<span class="cx-status-sub">· se actualiza sola</span></span>',
+    'actions' => $verPin
+        ? '<span class="ui-badge ui-badge--info"><i class="bi bi-shield-lock"></i> Ves los PIN</span>'
         : '<span class="ui-badge ui-badge--neutral"><i class="bi bi-person"></i> Necesitas PIN</span>',
 ]);
  ?>
 
+  <?php if ($verHistorial): ?>
+    <nav class="cx-tabs" aria-label="Secciones de autorizaciones">
+      <a href="index.php?page=autorizaciones" class="cx-tab<?= $vista === 'solicitudes' ? ' is-active' : '' ?>"<?= $vista === 'solicitudes' ? ' aria-current="page"' : '' ?>>
+        <i class="bi bi-hourglass-split"></i>Solicitudes<span class="cx-tab-count" id="cx-tab-count"<?= $nPend ? '' : ' hidden' ?>><?= $nPend ?></span>
+      </a>
+      <a href="index.php?page=autorizaciones&amp;vista=historial" class="cx-tab<?= $vista === 'historial' ? ' is-active' : '' ?>"<?= $vista === 'historial' ? ' aria-current="page"' : '' ?>>
+        <i class="bi bi-journal-text"></i>Historial
+      </a>
+    </nav>
+  <?php endif; ?>
+
   <?php if ($tablaError): ?>
     <div class="ui-alert"><i class="bi bi-database-exclamation"></i> No se pudieron leer las solicitudes. Revisa que exista la tabla <code>codigos_cancelacion</code>.</div>
   <?php endif; ?>
+
+<?php if ($vista === 'historial'): ?>
+  <?php require __DIR__ . '/partials/autorizaciones_historial.php'; ?>
+</div>
+<?php return; endif; ?>
 
   <form id="cx-pin-form" class="ui-card cx-pinbox" autocomplete="off">
     <div class="cx-pinbox-text">
       <span class="cx-pinbox-icon"><i class="bi bi-key-fill"></i></span>
       <div>
         <h2>Autorizar con PIN</h2>
-        <p><?= $esAutorizador
+        <p><?= $verPin
             ? 'Usa «Autorizar» en la solicitud, o escribe aquí el PIN que llegó por correo.'
-            : 'Escribe el PIN de 6 dígitos que te dio el administrador.' ?></p>
+            : 'Escribe el PIN de 6 dígitos que te dio el administrador.' ?>
+          Cada PIN vence a los <?= $minPin ?> min.</p>
       </div>
     </div>
     <div class="cx-pinbox-field">
@@ -55,7 +80,7 @@ try {
     </div>
   </form>
 
-  <div id="cx-content">
+<div id="cx-content">
     <?php require __DIR__ . '/partials/autorizaciones_lista.php'; ?>
   </div>
 </div>
@@ -67,6 +92,7 @@ try {
   const content = document.getElementById('cx-content');
   const live = document.getElementById('cx-live');
   const count = document.getElementById('cx-count');
+  const countLabel = document.getElementById('cx-count-label');
   const pinInput = document.getElementById('cx-pin');
   let deadlines = new Map();
 
@@ -110,6 +136,9 @@ try {
       if (!data.success) throw new Error(data.message);
       content.innerHTML = data.html;
       count.textContent = data.total_solicitudes;
+      const tabCount = document.getElementById('cx-tab-count');
+      if (tabCount) { tabCount.textContent = data.total_solicitudes; tabCount.hidden = !+data.total_solicitudes; }
+      countLabel.textContent = +data.total_solicitudes === 1 ? 'solicitud pendiente' : 'solicitudes pendientes';
       live.classList.remove('is-error');
       armCountdowns();
     } catch (err) {

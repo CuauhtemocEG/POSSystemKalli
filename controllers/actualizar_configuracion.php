@@ -69,7 +69,6 @@ try {
             $config->establecer('admin_email_2', $email2, 'Email administrador secundario');
             $config->establecer('email_from', $email_from, 'Email remitente del sistema');
             $config->establecer('email_from_name', $email_from_name, 'Nombre remitente del sistema');
-            $config->establecer('usar_modo_prueba', isset($_POST['usar_modo_prueba']) ? '1' : '0', 'Modo de prueba activado');
             
             // Configuración SMTP
             $useSmtp = isset($_POST['use_smtp']);
@@ -107,7 +106,8 @@ try {
             }
             
             // Convertir minutos a segundos para almacenar
-            $expiracion_minutos = intval($_POST['pin_expiracion'] ?? 5);
+            // Entre 1 y 60 minutos (igual que el campo del formulario)
+            $expiracion_minutos = max(1, min(60, intval($_POST['pin_expiracion'] ?? 10) ?: 10));
             $config->establecer('email_pin_expiracion', $expiracion_minutos * 60, 'Tiempo de expiración de códigos PIN en segundos');
             
             echo json_encode([
@@ -118,11 +118,28 @@ try {
             
         case 'actualizar_empresa':
             // Actualizar información de empresa
-            $config->establecer('empresa_nombre', $_POST['empresa_nombre'] ?? '', 'Nombre de la empresa');
-            $config->establecer('empresa_direccion', $_POST['empresa_direccion'] ?? '', 'Dirección de la empresa');
-            $config->establecer('empresa_telefono', $_POST['empresa_telefono'] ?? '', 'Teléfono de la empresa');
-            $config->establecer('empresa_email', $_POST['empresa_email'] ?? '', 'Email de la empresa');
-            $config->establecer('empresa_rfc', $_POST['empresa_rfc'] ?? '', 'RFC de la empresa');
+            // Solo se guardan los campos que llegan: antes un campo ausente en el formulario
+            // (correo, RFC) se sobrescribía con vacío.
+            if (trim((string)($_POST['empresa_nombre'] ?? '')) === '') {
+                throw new Exception('El nombre del negocio es requerido');
+            }
+            $empresaEmail = trim((string)($_POST['empresa_email'] ?? ''));
+            if ($empresaEmail !== '' && !filter_var($empresaEmail, FILTER_VALIDATE_EMAIL)) {
+                throw new Exception('El correo del negocio no tiene un formato válido');
+            }
+            $camposEmpresa = [
+                'empresa_nombre'    => 'Nombre de la empresa',
+                'empresa_direccion' => 'Dirección de la empresa',
+                'empresa_telefono'  => 'Teléfono de la empresa',
+                'empresa_email'     => 'Email de la empresa',
+                'empresa_rfc'       => 'RFC de la empresa',
+            ];
+            foreach ($camposEmpresa as $clave => $desc) {
+                if (array_key_exists($clave, $_POST)) {
+                    $valor = trim((string)$_POST[$clave]);
+                    $config->establecer($clave, $clave === 'empresa_rfc' ? mb_strtoupper($valor) : $valor, $desc);
+                }
+            }
             
             echo json_encode([
                 'success' => true, 

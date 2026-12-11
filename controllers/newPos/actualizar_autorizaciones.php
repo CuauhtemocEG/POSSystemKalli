@@ -27,6 +27,7 @@ try {
     $verHistorial = (getUserInfo()['rol'] ?? '') === 'administrador';
     $historial = $verHistorial ? $cx->recent() : [];
     $esAutorizador = Cancellations::canAuthorize();
+    $verPin = Cancellations::canSeePin();
 
     ob_start();
     require __DIR__ . '/../../views/partials/autorizaciones_lista.php';

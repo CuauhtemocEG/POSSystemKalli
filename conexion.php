@@ -22,7 +22,7 @@ function conexion() {
     }
 }
 
-// Inicializar sesión si no está iniciada
+// Inicializar sesión si no está iniciada (las opciones seguras de la cookie se fijan en config.php)
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }

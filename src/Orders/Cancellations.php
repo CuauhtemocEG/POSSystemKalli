@@ -38,11 +38,24 @@ final class Cancellations
     /** Acción de bitácora con la foto JSON de la orden al cancelarla (no se muestra como evento). */
     public const SNAPSHOT = 'ORDEN_CANCELADA_DETALLE';
 
+    /**
+     * Estado de una solicitud en codigos_cancelacion.usado (sin columnas nuevas):
+     * 0 pendiente · 1 autorizada · 2 rechazada · 3 expirada · 4 cerrada por el administrador
+     * (quitó el producto o canceló la orden). autorizado_por / fecha_autorizacion guardan
+     * quién y cuándo la resolvió. Las solicitudes anteriores a este cambio quedaron todas
+     * en 1; las que no tienen autorizado_por se identifican con la bitácora.
+     */
+    public const ST_PENDIENTE = 0;
+    public const ST_AUTORIZADA = 1;
+    public const ST_RECHAZADA = 2;
+    public const ST_EXPIRADA = 3;
+    public const ST_CERRADA = 4;
+
     public function __construct(private PDO $pdo)
     {
     }
 
-    /** ¿Puede ver PINs, rechazar solicitudes y cancelar órdenes completas? */
+    /** ¿Puede rechazar solicitudes y cancelar órdenes completas? (Ver el PIN: solo canSeePin) */
     public static function canAuthorize(): bool
     {
         if (!function_exists('getUserInfo')) {
@@ -181,7 +194,7 @@ final class Cancellations
                 $st = $this->pdo->prepare('SELECT * FROM codigos_cancelacion WHERE id = ? AND usado = 0 FOR UPDATE');
                 $st->execute([$id]);
                 if ($code = $st->fetch(PDO::FETCH_ASSOC)) {
-                    $this->release($code);
+                    $this->release($code, self::ST_EXPIRADA, null);
                     $this->log((int)$code['orden_id'], 'CANCELACION_EXPIRADA', sprintf(
                         'Expiró sin autorizar la solicitud de %d × %s', (int)$code['cantidad_solicitada'], $this->productName((int)$code['producto_id'])
                     ), null);
@@ -194,6 +207,12 @@ final class Cancellations
             }
         }
         return $n;
+    }
+
+    /** El PIN solo lo ve el administrador (en Autorizaciones y por correo). */
+    public static function canSeePin(): bool
+    {
+        return self::isAdmin();
     }
 
     /** Solo el administrador puede quitar productos sin PIN. */
@@ -232,7 +251,7 @@ final class Cancellations
             $codes->execute([$opId]);
             $cerradas = 0;
             foreach ($codes->fetchAll(PDO::FETCH_COLUMN) as $codeId) {
-                $this->pdo->prepare('UPDATE codigos_cancelacion SET usado = 1 WHERE id = ?')->execute([$codeId]);
+                $this->closeCode((int)$codeId, self::ST_CERRADA, $userId);
                 $cerradas++;
             }
 
@@ -323,7 +342,7 @@ final class Cancellations
             $codes->execute([$ordenId]);
             $pinCerrados = 0;
             foreach ($codes->fetchAll(PDO::FETCH_ASSOC) as $code) {
-                $this->pdo->prepare('UPDATE codigos_cancelacion SET usado = 1 WHERE id = ?')->execute([$code['id']]);
+                $this->closeCode((int)$code['id'], self::ST_CERRADA, $userId);
                 $pinCerrados++;
             }
 
@@ -488,6 +507,243 @@ final class Cancellations
         return $st->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    /** Estados que muestra el historial (clave => etiqueta). */
+    public const ESTADOS = [
+        'pendiente'  => 'Pendiente',
+        'autorizada' => 'Autorizada',
+        'rechazada'  => 'Rechazada',
+        'expirada'   => 'Expiró',
+        'cerrada'    => 'Cerrada por admin',
+        'quitado'    => 'Quitado por admin',
+        'orden'      => 'Orden cancelada',
+        'directa'    => 'Cancelación directa',
+    ];
+
+    /**
+     * Historial completo de cancelaciones para auditoría: cada solicitud de PIN (quién la pidió,
+     * motivo, quién la resolvió, cómo y en cuánto tiempo) más las acciones directas del
+     * administrador (producto quitado sin PIN, orden cancelada). Nunca incluye los PIN.
+     *
+     * @param array{desde:string, hasta:string, estado?:string, solicito?:int, resolvio?:int, q?:string} $f
+     *        desde/hasta en Y-m-d (inclusive)
+     * @return list<array<string,mixed>> más reciente primero (máx. 1000)
+     */
+    public function history(array $f): array
+    {
+        $desde = $f['desde'] . ' 00:00:00';
+        $hasta = $f['hasta'] . ' 23:59:59';
+
+        // 1) Solicitudes con PIN
+        $st = $this->pdo->prepare("
+            SELECT c.id, c.orden_id, c.cantidad_solicitada AS cantidad, c.razon, c.usado,
+                   c.fecha_creacion, c.fecha_expiracion, c.fecha_autorizacion,
+                   c.solicitado_por, c.autorizado_por,
+                   p.nombre AS producto, p.precio, o.codigo AS orden_codigo, m.nombre AS mesa,
+                   COALESCE(us.nombre_completo, us.username) AS solicito_nombre,
+                   COALESCE(ua.nombre_completo, ua.username) AS resolvio_nombre,
+                   (SELECT h.id FROM historial_ordenes h
+                     WHERE h.orden_id = c.orden_id AND (
+                           (c.usado = 2 AND h.accion = 'CANCELACION_RECHAZADA'
+                             AND h.fecha_accion BETWEEN c.fecha_autorizacion - INTERVAL 5 SECOND AND c.fecha_autorizacion + INTERVAL 5 SECOND)
+                        OR (c.usado = 1 AND c.autorizado_por IS NULL AND h.fecha_accion >= c.fecha_creacion
+                             AND (h.accion = 'ORDEN_CANCELADA'
+                                  OR (h.accion IN ('CANCELACION_RECHAZADA','CANCELACION_EXPIRADA','PRODUCTO_ELIMINADO')
+                                      AND h.detalle LIKE CONCAT('%', p.nombre, '%')))))
+                     ORDER BY h.id LIMIT 1) AS hid
+            FROM codigos_cancelacion c
+            JOIN productos p ON p.id = c.producto_id
+            LEFT JOIN ordenes o ON o.id = c.orden_id
+            LEFT JOIN mesas m ON m.id = o.mesa_id
+            LEFT JOIN usuarios us ON us.id = c.solicitado_por
+            LEFT JOIN usuarios ua ON ua.id = c.autorizado_por
+            WHERE c.fecha_creacion BETWEEN ? AND ?
+            ORDER BY c.id DESC
+            LIMIT 1000
+        ");
+        $st->execute([$desde, $hasta]);
+        $codes = $st->fetchAll(PDO::FETCH_ASSOC);
+
+        // Eventos de bitácora que explican rechazos y solicitudes antiguas
+        $hids = array_values(array_filter(array_map(static fn($r) => (int)$r['hid'], $codes)));
+        $eventos = [];
+        if ($hids) {
+            $q = $this->pdo->prepare('SELECT h.id, h.accion, h.detalle, h.fecha_accion, h.usuario_id, COALESCE(u.nombre_completo, u.username) AS usuario
+                FROM historial_ordenes h LEFT JOIN usuarios u ON u.id = h.usuario_id
+                WHERE h.id IN (' . implode(',', array_fill(0, count($hids), '?')) . ')');
+            $q->execute($hids);
+            foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $ev) {
+                $eventos[(int)$ev['id']] = $ev;
+            }
+        }
+
+        $rows = [];
+        $ahora = time();
+        foreach ($codes as $c) {
+            $ev = $eventos[(int)$c['hid']] ?? null;
+            $usado = (int)$c['usado'];
+            $resolvioId = $c['autorizado_por'] !== null ? (int)$c['autorizado_por'] : null;
+            $resolvio = $c['resolvio_nombre'];
+            $fechaRes = $c['fecha_autorizacion'];
+            $nota = null;
+
+            if ($usado === self::ST_PENDIENTE) {
+                $estado = strtotime($c['fecha_expiracion']) > $ahora ? 'pendiente' : 'expirada';
+                $fechaRes = $estado === 'expirada' ? $c['fecha_expiracion'] : null;
+            } elseif ($usado === self::ST_AUTORIZADA && $resolvioId !== null) {
+                $estado = 'autorizada';
+            } elseif ($usado === self::ST_RECHAZADA) {
+                $estado = 'rechazada';
+                $nota = $ev ? self::motivoDe($ev['detalle']) : null;
+            } elseif ($usado === self::ST_EXPIRADA) {
+                $estado = 'expirada';
+                $fechaRes = $c['fecha_expiracion'];
+            } elseif ($usado === self::ST_CERRADA) {
+                $estado = 'cerrada';
+            } else {
+                // Solicitud anterior a este cambio: se deduce de la bitácora
+                $mapa = ['CANCELACION_RECHAZADA' => 'rechazada', 'CANCELACION_EXPIRADA' => 'expirada', 'PRODUCTO_ELIMINADO' => 'cerrada', 'ORDEN_CANCELADA' => 'cerrada'];
+                $estado = $ev ? ($mapa[$ev['accion']] ?? 'cerrada') : 'cerrada';
+                if ($ev) {
+                    $resolvio = $ev['usuario'];
+                    $resolvioId = $ev['usuario_id'] !== null ? (int)$ev['usuario_id'] : null;
+                    $fechaRes = $estado === 'expirada' ? $c['fecha_expiracion'] : $ev['fecha_accion'];
+                    $nota = $estado === 'rechazada' ? self::motivoDe($ev['detalle']) : null;
+                } else {
+                    $nota = 'Sin detalle en la bitácora';
+                }
+            }
+
+            $responde = in_array($estado, ['autorizada', 'rechazada', 'cerrada'], true) && $fechaRes
+                ? max(0, strtotime($fechaRes) - strtotime($c['fecha_creacion'])) : null;
+
+            $rows[] = [
+                'tipo' => 'pin', 'estado' => $estado, 'fecha' => $c['fecha_creacion'],
+                'orden_id' => (int)$c['orden_id'], 'orden_codigo' => $c['orden_codigo'], 'mesa' => $c['mesa'],
+                'producto' => $c['producto'], 'cantidad' => (int)$c['cantidad'],
+                'importe' => round((int)$c['cantidad'] * (float)$c['precio'], 2),
+                'motivo' => $c['razon'],
+                'solicito_id' => (int)$c['solicitado_por'], 'solicito' => $c['solicito_nombre'],
+                'resolvio_id' => $estado === 'expirada' ? null : $resolvioId,
+                'resolvio' => $estado === 'expirada' ? null : $resolvio,
+                'resuelto_en' => $fechaRes, 'responde_seg' => $responde,
+                'expira' => $c['fecha_expiracion'], 'nota' => $nota,
+            ];
+        }
+
+        // 2) Acciones directas del administrador (sin PIN)
+        $st = $this->pdo->prepare("
+            SELECT h.id, h.orden_id, h.accion, h.detalle, h.fecha_accion, h.usuario_id,
+                   COALESCE(u.nombre_completo, u.username) AS usuario,
+                   o.codigo AS orden_codigo, o.subtotal, m.nombre AS mesa
+            FROM historial_ordenes h
+            LEFT JOIN usuarios u ON u.id = h.usuario_id
+            LEFT JOIN ordenes o ON o.id = h.orden_id
+            LEFT JOIN mesas m ON m.id = o.mesa_id
+            WHERE h.accion IN ('PRODUCTO_ELIMINADO','ORDEN_CANCELADA','CANCELACION_DIRECTA')
+              AND h.fecha_accion BETWEEN ? AND ?
+            ORDER BY h.id DESC
+            LIMIT 500
+        ");
+        $st->execute([$desde, $hasta]);
+        $precio = $this->pdo->prepare('SELECT p.precio FROM orden_productos op JOIN productos p ON p.id = op.producto_id WHERE op.orden_id = ? AND p.nombre = ? LIMIT 1');
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $h) {
+            $producto = null;
+            $cantidad = null;
+            $importe = null;
+            if ($h['accion'] === 'PRODUCTO_ELIMINADO' && preg_match('/^Quitó (\d+) × (.+?) sin PIN/u', $h['detalle'], $m)) {
+                $cantidad = (int)$m[1];
+                $producto = $m[2];
+                $precio->execute([$h['orden_id'], $producto]);
+                $p = $precio->fetchColumn();
+                $importe = $p !== false ? round($cantidad * (float)$p, 2) : null;
+            } elseif ($h['accion'] === 'ORDEN_CANCELADA') {
+                $producto = 'Orden completa';
+                if (preg_match('/(\d+) unidad\(es\) por \$([\d,.]+)/u', $h['detalle'], $m)) {
+                    $cantidad = (int)$m[1];
+                    $importe = (float)str_replace(',', '', $m[2]);
+                } elseif ((float)$h['subtotal'] > 0) {
+                    $importe = (float)$h['subtotal'];
+                }
+            } elseif (preg_match('/(\d+)\s*×\s*([^.]+)/u', $h['detalle'], $m)) {
+                $cantidad = (int)$m[1];
+                $producto = trim($m[2]);
+            }
+            $estado = ['PRODUCTO_ELIMINADO' => 'quitado', 'ORDEN_CANCELADA' => 'orden', 'CANCELACION_DIRECTA' => 'directa'][$h['accion']];
+            $rows[] = [
+                'tipo' => 'directa', 'estado' => $estado, 'fecha' => $h['fecha_accion'],
+                'orden_id' => (int)$h['orden_id'], 'orden_codigo' => $h['orden_codigo'], 'mesa' => $h['mesa'],
+                'producto' => $producto ?? '—', 'cantidad' => $cantidad, 'importe' => $importe,
+                'motivo' => self::motivoDe($h['detalle']),
+                'solicito_id' => null, 'solicito' => null,
+                'resolvio_id' => $h['usuario_id'] !== null ? (int)$h['usuario_id'] : null, 'resolvio' => $h['usuario'],
+                'resuelto_en' => $h['fecha_accion'], 'responde_seg' => null, 'expira' => null,
+                'nota' => $producto === null ? $h['detalle'] : null,
+            ];
+        }
+
+        // Filtros
+        $estado = $f['estado'] ?? '';
+        $solicito = (int)($f['solicito'] ?? 0);
+        $resolvio = (int)($f['resolvio'] ?? 0);
+        $q = mb_strtolower(trim((string)($f['q'] ?? '')));
+        $rows = array_values(array_filter($rows, static function ($r) use ($estado, $solicito, $resolvio, $q) {
+            if ($estado !== '' && $r['estado'] !== $estado) return false;
+            if ($solicito && $r['solicito_id'] !== $solicito) return false;
+            if ($resolvio && $r['resolvio_id'] !== $resolvio) return false;
+            if ($q !== '') {
+                $txt = mb_strtolower(implode(' ', [$r['producto'], $r['mesa'], $r['orden_codigo'], $r['motivo'], $r['solicito'], $r['resolvio'], $r['nota']]));
+                if (!str_contains($txt, $q)) return false;
+            }
+            return true;
+        }));
+        usort($rows, static fn($a, $b) => strcmp($b['fecha'], $a['fecha']));
+        return $rows;
+    }
+
+    /** Totales del historial: por estado, por quien solicita y por quien resuelve. */
+    public static function historySummary(array $rows): array
+    {
+        $s = ['solicitudes' => 0, 'autorizadas' => 0, 'rechazadas' => 0, 'expiradas' => 0, 'pendientes' => 0,
+              'directas' => 0, 'importe_cancelado' => 0.0, 'responde' => [], 'por_mesero' => [], 'por_autorizador' => []];
+        foreach ($rows as $r) {
+            $cancelado = in_array($r['estado'], ['autorizada', 'quitado', 'orden', 'directa'], true);
+            if ($cancelado) $s['importe_cancelado'] += (float)$r['importe'];
+            if ($r['tipo'] === 'pin') {
+                $s['solicitudes']++;
+                $k = ['autorizada' => 'autorizadas', 'rechazada' => 'rechazadas', 'expirada' => 'expiradas', 'pendiente' => 'pendientes'][$r['estado']] ?? null;
+                if ($k) $s[$k]++;
+                if ($r['responde_seg'] !== null && in_array($r['estado'], ['autorizada', 'rechazada'], true)) $s['responde'][] = $r['responde_seg'];
+
+                $m = $r['solicito'] ?? '—';
+                $s['por_mesero'][$m] ??= ['solicitudes' => 0, 'autorizadas' => 0, 'rechazadas' => 0, 'expiradas' => 0, 'importe' => 0.0];
+                $s['por_mesero'][$m]['solicitudes']++;
+                if ($k && $k !== 'pendientes') $s['por_mesero'][$m][$k]++;
+                if ($r['estado'] === 'autorizada') $s['por_mesero'][$m]['importe'] += (float)$r['importe'];
+            } else {
+                $s['directas']++;
+            }
+            if ($r['resolvio'] && in_array($r['estado'], ['autorizada', 'rechazada', 'cerrada', 'quitado', 'orden', 'directa'], true)) {
+                $a = $r['resolvio'];
+                $s['por_autorizador'][$a] ??= ['autorizo' => 0, 'rechazo' => 0, 'directas' => 0, 'importe' => 0.0, 'responde' => []];
+                if ($r['estado'] === 'autorizada') $s['por_autorizador'][$a]['autorizo']++;
+                elseif ($r['estado'] === 'rechazada') $s['por_autorizador'][$a]['rechazo']++;
+                elseif ($r['estado'] !== 'cerrada') $s['por_autorizador'][$a]['directas']++;
+                if ($cancelado) $s['por_autorizador'][$a]['importe'] += (float)$r['importe'];
+                if ($r['responde_seg'] !== null && in_array($r['estado'], ['autorizada', 'rechazada'], true)) $s['por_autorizador'][$a]['responde'][] = $r['responde_seg'];
+            }
+        }
+        $prom = static fn(array $v) => $v ? (int)round(array_sum($v) / count($v)) : null;
+        $s['responde_prom'] = $prom($s['responde']);
+        foreach ($s['por_autorizador'] as &$a) {
+            $a['responde_prom'] = $prom($a['responde']);
+            unset($a['responde']);
+        }
+        unset($a, $s['responde']);
+        uasort($s['por_mesero'], static fn($x, $y) => $y['solicitudes'] <=> $x['solicitudes']);
+        uasort($s['por_autorizador'], static fn($x, $y) => ($y['autorizo'] + $y['rechazo'] + $y['directas']) <=> ($x['autorizo'] + $x['rechazo'] + $x['directas']));
+        return $s;
+    }
+
     // ------------------------------------------------------------------
     // Internos
     // ------------------------------------------------------------------
@@ -499,7 +755,7 @@ final class Cancellations
         $estado = $item['estado'] ?? null;
 
         if ($approve && $estado !== 'abierta') {
-            $this->release($code);
+            $this->release($code, self::ST_CERRADA, $userId);
             return ['descartada' => true];
         }
 
@@ -507,13 +763,13 @@ final class Cancellations
             $qty = min((int)$code['cantidad_solicitada'], $item['pendiente']);
             $this->pdo->prepare('UPDATE orden_productos SET cancelado = cancelado + ?, pendiente_cancelacion = GREATEST(pendiente_cancelacion - ?, 0) WHERE id = ?')
                 ->execute([$qty, $qty, $item['id']]);
-            $this->pdo->prepare('UPDATE codigos_cancelacion SET usado = 1, autorizado_por = ?, fecha_autorizacion = NOW() WHERE id = ?')
-                ->execute([$userId, $code['id']]);
+            $this->pdo->prepare('UPDATE codigos_cancelacion SET usado = ?, autorizado_por = ?, fecha_autorizacion = NOW() WHERE id = ?')
+                ->execute([self::ST_AUTORIZADA, $userId, $code['id']]);
             $this->log($ordenId, 'CANCELACION_AUTORIZADA', sprintf('Autorizó cancelar %d × %s. Motivo: %s', $qty, $item['nombre'], $code['razon'] ?: '—'), $userId);
             $this->recalcTotal($ordenId);
         } else {
             $qty = (int)$code['cantidad_solicitada'];
-            $this->release($code);
+            $this->release($code, self::ST_RECHAZADA, $userId);
             $this->log($ordenId, 'CANCELACION_RECHAZADA', sprintf('Rechazó cancelar %d × %s%s', $qty, $item['nombre'], $motivo !== '' ? ". Motivo: {$motivo}" : ''), $userId);
         }
 
@@ -530,14 +786,21 @@ final class Cancellations
         ];
     }
 
-    /** Devuelve las unidades pendientes y marca el código como usado (sin autorizar). */
-    private function release(array $code): void
+    /** Devuelve las unidades pendientes y cierra el código sin autorizar (rechazada, expirada o cerrada). */
+    private function release(array $code, int $estado, ?int $userId): void
     {
         if (!empty($code['orden_producto_id'])) {
             $this->pdo->prepare('UPDATE orden_productos SET pendiente_cancelacion = GREATEST(COALESCE(pendiente_cancelacion,0) - ?, 0) WHERE id = ?')
                 ->execute([(int)$code['cantidad_solicitada'], $code['orden_producto_id']]);
         }
-        $this->pdo->prepare('UPDATE codigos_cancelacion SET usado = 1 WHERE id = ?')->execute([$code['id']]);
+        $this->closeCode((int)$code['id'], $estado, $userId);
+    }
+
+    /** Marca una solicitud como resuelta: estado, quién (null = sistema) y cuándo. */
+    private function closeCode(int $codeId, int $estado, ?int $userId): void
+    {
+        $this->pdo->prepare('UPDATE codigos_cancelacion SET usado = ?, autorizado_por = ?, fecha_autorizacion = NOW() WHERE id = ?')
+            ->execute([$estado, $userId, $codeId]);
     }
 
     private function lockItem(int $ordenId, int $opId, bool $mustBeOpen = true): array

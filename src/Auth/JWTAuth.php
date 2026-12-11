@@ -32,11 +32,22 @@ class JWTAuth {
             $stmt->execute([$login, $login]);
             $user = $stmt->fetch(PDO::FETCH_ASSOC);
             
-            if (!$user || !password_verify($password, $user['password_hash'])) {
+            // Siempre se verifica un hash (uno ficticio si el usuario no existe) para que el tiempo
+            // de respuesta no revele qué usuarios existen.
+            $hash = $user['password_hash'] ?? '$2y$10$usesomesillystringfore7hnbRJHxXVLeakoG8K30oukPsA.ztMG';
+            $ok = password_verify($password, (string) $hash);
+
+            if (!$user || !$ok) {
                 $this->logLoginAttempt($login, false, $_SERVER['REMOTE_ADDR'] ?? '');
-                throw new Exception('Credenciales inválidas');
+                throw new Exception('Usuario o contraseña incorrectos');
             }
-            
+
+            // Si el hash usa un costo/algoritmo viejo se actualiza ahora que se conoce la contraseña
+            if (password_needs_rehash($user['password_hash'], PASSWORD_DEFAULT)) {
+                $this->pdo->prepare("UPDATE usuarios SET password_hash = ? WHERE id = ?")
+                          ->execute([password_hash($password, PASSWORD_DEFAULT), $user['id']]);
+            }
+
             // Actualizar último login
             $this->pdo->prepare("UPDATE usuarios SET ultimo_login = NOW() WHERE id = ?")
                       ->execute([$user['id']]);

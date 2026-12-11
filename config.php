@@ -178,3 +178,48 @@ if (!function_exists('cors_allowed_origin')) {
         return in_array($origin, CORS_ALLOWED_ORIGINS, true) ? $origin : null;
     }
 }
+
+// ── Sesión segura ───────────────────────────────────────────
+/** ¿La petición llegó por HTTPS (directo o detrás de un proxy/túnel)? */
+if (!function_exists('app_is_https')) {
+    function app_is_https(): bool
+    {
+        return (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off')
+            || (int) ($_SERVER['SERVER_PORT'] ?? 0) === 443
+            || strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
+    }
+}
+
+/** Opciones comunes para las cookies de autenticación. */
+if (!function_exists('auth_cookie_options')) {
+    function auth_cookie_options(int $expires = 0): array
+    {
+        return [
+            'expires'  => $expires,
+            'path'     => '/',
+            'secure'   => app_is_https(),
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ];
+    }
+}
+
+// Inicializar sesión si no está iniciada, con cookie protegida:
+//  - HttpOnly: JavaScript no puede leer el identificador de sesión.
+//  - SameSite=Lax: otros sitios no pueden enviar peticiones POST con la sesión del usuario.
+//  - Secure cuando se entra por HTTPS.
+//  - Modo estricto: no se aceptan identificadores de sesión inventados (fijación de sesión).
+//  - La sesión vive en el servidor lo mismo que SESSION_TIMEOUT (antes PHP la borraba a los 24 min).
+if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
+    ini_set('session.use_strict_mode', '1');
+    ini_set('session.use_only_cookies', '1');
+    ini_set('session.use_trans_sid', '0');
+    ini_set('session.gc_maxlifetime', (string) max(1440, SESSION_TIMEOUT));
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path'     => '/',
+        'secure'   => app_is_https(),
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+}

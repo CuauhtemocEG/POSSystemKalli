@@ -3,9 +3,9 @@
 // Así la PWA funciona en cualquier carpeta o dominio configurado en APP_URL.
 const BASE = self.location.pathname.replace(/sw\.js$/, '');
 
-const CACHE_NAME = 'kalli-pos-v2.0.0';
-const STATIC_CACHE = 'static-v2.0.0';
-const DYNAMIC_CACHE = 'dynamic-v2.0.0';
+const CACHE_NAME = 'kalli-pos-v2.0.1';
+const STATIC_CACHE = 'static-v2.0.1';
+const DYNAMIC_CACHE = 'dynamic-v2.0.1';
 
 // Archivos locales que se precargan (si uno da 404 la instalación falla).
 // Todo es local: la app no depende de internet.
@@ -120,10 +120,11 @@ async function networkFirst(request) {
   const url = new URL(request.url);
 
   try {
-    const networkResponse = await fetch(request, { cache: 'no-store' });
-    if (networkResponse && networkResponse.ok) {
-      return networkResponse;
-    }
+    // Pasar el request tal cual: las navegaciones usan redirect 'manual' y
+    // devuelven 'opaqueredirect' (p. ej. el 302 a login.php). Cualquier
+    // respuesta del servidor (redirect, 4xx, 5xx) se entrega sin tocar;
+    // solo se recurre a la caché cuando no hay red.
+    return await fetch(request);
   } catch (error) {
     console.error('❌ Network first failed:', url.pathname, error);
   }
@@ -134,11 +135,12 @@ async function networkFirst(request) {
   }
 
   if ((request.headers.get('accept') || '').includes('text/html')) {
-    return caches.match(BASE + 'offline.html') ||
-      new Response('App offline. Revisa tu conexión.', {
-        status: 503,
-        statusText: 'Service Unavailable'
-      });
+    const offline = await caches.match(BASE + 'offline.html');
+    return offline || new Response('App offline. Revisa tu conexión.', {
+      status: 503,
+      statusText: 'Service Unavailable',
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' }
+    });
   }
 
   return new Response('No disponible', { status: 503, statusText: 'Service Unavailable' });
@@ -170,11 +172,12 @@ async function cacheFirst(request) {
     console.error('❌ Fetch error:', error);
     
     if ((request.headers.get('accept') || '').includes('text/html')) {
-      return caches.match(BASE + 'offline.html') || 
-             new Response('App offline. Revisa tu conexión.', {
-               status: 503,
-               statusText: 'Service Unavailable'
-             });
+      const offline = await caches.match(BASE + 'offline.html');
+      return offline || new Response('App offline. Revisa tu conexión.', {
+        status: 503,
+        statusText: 'Service Unavailable',
+        headers: { 'Content-Type': 'text/plain; charset=utf-8' }
+      });
     }
     
     if ((request.headers.get('accept') || '').includes('image')) {

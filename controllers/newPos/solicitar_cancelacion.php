@@ -78,7 +78,7 @@ session_write_close();
 
 try {
     $sender = new EmailSender($pdo);
-    if ($sender->emailConfigurado()) {
+    if ($sender->pinPorEmailHabilitado() && $sender->emailConfigurado()) {
         $envio = $sender->enviarPinCancelacion($ordenId, $res['producto'], $res['mesa'], $res['pin'], $res['minutos'], $razon);
         if (empty($envio['success'])) {
             error_log('PIN de cancelación no enviado por email (orden ' . $ordenId . '): ' . ($envio['message'] ?? ''));

@@ -73,12 +73,13 @@ class EmailSender {
             $errores = [];
             
             foreach ($emails_admin as $email) {
-                if ($this->enviarEmail($email, $asunto, $mensaje_html, $mensaje_texto)) {
+                $err = null;
+                if ($this->enviarEmail($email, $asunto, $mensaje_html, $mensaje_texto, $err)) {
                     $envios_exitosos++;
                     $this->registrarEnvio($email, $asunto, 'EMAIL_PIN', 'EXITOSO');
                 } else {
-                    $errores[] = "Error enviando a {$email}";
-                    $this->registrarEnvio($email, $asunto, 'EMAIL_PIN', 'ERROR: No se pudo enviar');
+                    $errores[] = "{$email}: " . ($err ?: 'no se pudo enviar');
+                    $this->registrarEnvio($email, $asunto, 'EMAIL_PIN', 'ERROR: ' . mb_substr((string)($err ?: 'No se pudo enviar'), 0, 200));
                 }
             }
             
@@ -223,11 +224,14 @@ class EmailSender {
      */
     private function enviarEmail($to, $subject, $html_message, $text_message, &$error = null) {
         try {
-            if ($this->useSmtp && !empty($this->smtpHost) && !empty($this->smtpUsername)) {
+            if ($this->useSmtp) {
+                if (empty($this->smtpHost) || empty($this->smtpUsername) || $this->smtpPassword === '') {
+                    $error = 'SMTP activado pero incompleto: faltan servidor, usuario o contraseña';
+                    return false;
+                }
                 return $this->enviarPorSMTP($to, $subject, $html_message, $text_message, $error);
-            } else {
-                return $this->enviarPorPHPMail($to, $subject, $html_message, $text_message, $error);
             }
+            return $this->enviarPorPHPMail($to, $subject, $html_message, $text_message, $error);
         } catch (Exception $e) {
             $error = $e->getMessage();
             error_log("Error enviando email: " . $e->getMessage());
@@ -275,13 +279,7 @@ class EmailSender {
             
             $mail = new PHPMailer\PHPMailer\PHPMailer(true);
             
-            // LOG de configuración SMTP
-            error_log('[SMTP] Host: ' . $this->smtpHost);
-            error_log('[SMTP] Puerto: ' . $this->smtpPort);
-            error_log('[SMTP] Usuario: ' . $this->smtpUsername);
-            error_log('[SMTP] From: ' . $this->fromEmail);
-            error_log('[SMTP] Usar SMTP: ' . ($this->useSmtp ? 'SI' : 'NO'));
-            
+
             // Habilitar debug de PHPMailer
             // Solo en modo debug: el diálogo SMTP incluye las credenciales codificadas
             $mail->SMTPDebug = (defined('APP_DEBUG') && APP_DEBUG) ? 2 : 0;
@@ -289,18 +287,8 @@ class EmailSender {
                 error_log('[PHPMailer] ' . $str);
             };
             
-            // Configuración SMTP
-            $mail->isSMTP();
-            $mail->Host = $this->smtpHost;
-            $mail->SMTPAuth = true;
-            $mail->Username = $this->smtpUsername;
-            $mail->Password = $this->smtpPassword;
-            // 465 = SSL directo; 587/25/2525 = STARTTLS
-            $mail->SMTPSecure = (int)$this->smtpPort === 465 ? 'ssl' : 'tls';
-            $mail->Port = (int)$this->smtpPort;
-            $mail->Timeout = 15;
-            $mail->CharSet = 'UTF-8';
-            
+            $this->configurarSMTP($mail);
+
             // Configuración del mensaje
             $mail->setFrom($this->fromEmail, $this->fromName);
             $mail->addAddress($to);
@@ -320,19 +308,88 @@ class EmailSender {
                 error_log("Email SMTP enviado exitosamente a: $to");
             }
             return $result;
-        } catch (Exception $e) {
-            $error = $e->getMessage();
-            error_log("Error SMTP: " . $e->getMessage());
-            // Fallback a PHP mail()
-            $fallbackError = null;
-            $fallback = $this->enviarPorPHPMail($to, $subject, $html_message, $text_message, $fallbackError);
-            if (!$fallback && $fallbackError) {
-                $error .= ' | Fallback mail(): ' . $fallbackError;
-            }
-            return $fallback;
+        } catch (\Throwable $e) {
+            // Antes aquí se intentaba mail() y, como en MAMP siempre "funciona", se reportaba éxito
+            // aunque el correo nunca salía. Ahora el error se informa tal cual.
+            $error = $this->errorSMTP($mail ?? null, $e->getMessage());
+            error_log('Error SMTP (' . $this->smtpHost . ':' . $this->smtpPort . '): ' . $error);
+            return false;
         }
     }
     
+    /** Aplica servidor, puerto, cifrado y credenciales a un PHPMailer. */
+    private function configurarSMTP(\PHPMailer\PHPMailer\PHPMailer $mail): void
+    {
+        $mail->isSMTP();
+        $mail->Host = $this->smtpHost;
+        $mail->SMTPAuth = true;
+        $mail->Username = $this->smtpUsername;
+        $mail->Password = $this->smtpPassword;
+        // 465 = SSL directo; 587/25/2525 = STARTTLS
+        $mail->SMTPSecure = (int)$this->smtpPort === 465 ? 'ssl' : 'tls';
+        $mail->Port = (int)$this->smtpPort;
+        $mail->Timeout = 15;
+        $mail->CharSet = 'UTF-8';
+    }
+
+    /** Une el mensaje de PHPMailer con la respuesta exacta del servidor (p. ej. "535 authentication failed"). */
+    private function errorSMTP(?\PHPMailer\PHPMailer\PHPMailer $mail, string $base): string
+    {
+        $det = '';
+        if ($mail) {
+            $e = $mail->getSMTPInstance()->getError();
+            $det = trim(($e['smtp_code'] ?? '') . ' ' . ($e['detail'] ?? ''));
+            if ($det === '' && !empty($e['error'])) {
+                $det = (string)$e['error'];
+            }
+        }
+        $util = $det !== '' && $det !== '0' && !str_contains($base, $det);
+        return $util ? $base . ' — Servidor: ' . $det : $base;
+    }
+
+    /**
+     * Sustituye temporalmente la configuración guardada por los datos escritos en el formulario,
+     * para probar antes de guardar. Una contraseña vacía conserva la guardada.
+     */
+    public function usarConfiguracion(array $o): void
+    {
+        if (array_key_exists('use_smtp', $o)) $this->useSmtp = (bool)$o['use_smtp'];
+        if (!empty($o['smtp_host'])) $this->smtpHost = strtolower(trim((string)$o['smtp_host']));
+        if (!empty($o['smtp_port'])) $this->smtpPort = (int)$o['smtp_port'];
+        if (!empty($o['smtp_username'])) $this->smtpUsername = trim((string)$o['smtp_username']);
+        if (isset($o['smtp_password']) && $o['smtp_password'] !== '') $this->smtpPassword = (string)$o['smtp_password'];
+        if (!empty($o['email_from'])) $this->fromEmail = trim((string)$o['email_from']);
+        if (!empty($o['email_from_name'])) $this->fromName = trim((string)$o['email_from_name']);
+    }
+
+    /** Solo conecta e inicia sesión en el servidor SMTP, sin enviar nada. */
+    public function verificarSMTP(): array
+    {
+        if (!$this->useSmtp) {
+            return ['success' => false, 'message' => 'SMTP está desactivado.'];
+        }
+        if (empty($this->smtpHost) || empty($this->smtpUsername) || $this->smtpPassword === '') {
+            return ['success' => false, 'message' => 'Completa servidor, usuario y contraseña SMTP.'];
+        }
+        $mail = new \PHPMailer\PHPMailer\PHPMailer(true);
+        $this->configurarSMTP($mail);
+        try {
+            $mail->smtpConnect();
+            $mail->smtpClose();
+            return ['success' => true];
+        } catch (\Throwable $e) {
+            $raw = $this->errorSMTP($mail, $e->getMessage());
+            return ['success' => false, 'message' => self::explicarError($raw, (string)$this->smtpHost, (string)$this->smtpPort), 'detalle' => mb_substr($raw, 0, 300)];
+        }
+    }
+
+    /** ¿Están activados los correos de PIN en Configuración? */
+    public function pinPorEmailHabilitado(): bool
+    {
+        $v = $this->config->obtener('email_habilitado', '1');
+        return $v === true || (string)$v === '1';
+    }
+
     /**
      * Obtener emails de administradores
      */
@@ -385,10 +442,15 @@ class EmailSender {
         if (str_contains($r, 'getaddrinfo') || str_contains($r, 'name or service not known') || str_contains($r, 'nodename nor servname')) {
             return "El servidor SMTP «{$host}» no existe. Revisa que esté bien escrito" . ($gmail ? ' (para Gmail es smtp.gmail.com).' : '.');
         }
+        if (str_contains($r, 'incompleto')) {
+            return 'SMTP está activado pero faltan datos: escribe servidor, usuario y contraseña.';
+        }
         if (str_contains($r, 'authenticate') || str_contains($r, '535') || str_contains($r, 'username and password not accepted')) {
             return $gmail
                 ? 'Gmail rechazó el usuario o la contraseña. Gmail exige una «contraseña de aplicación» de 16 letras (Cuenta de Google → Seguridad → Verificación en 2 pasos → Contraseñas de aplicaciones); la contraseña normal no funciona.'
-                : 'El servidor rechazó el usuario o la contraseña SMTP. Verifica ambos datos.';
+                : (str_contains(strtolower($host), 'titan')
+                    ? 'Titan rechazó el usuario o la contraseña. El usuario debe ser el correo completo y la contraseña la del buzón (la misma con la que entras a Titan Webmail). Si la cambiaste en Titan, escríbela de nuevo aquí.'
+                    : 'El servidor rechazó el usuario o la contraseña SMTP. Verifica ambos datos.');
         }
         if (str_contains($r, 'timed out') || str_contains($r, 'connection refused') || str_contains($r, 'could not connect')) {
             return "No se pudo conectar a {$host}:{$port}. Verifica el puerto (465 con SSL o 587 con TLS) y que haya conexión a internet.";
@@ -442,8 +504,11 @@ class EmailSender {
         $mensaje_texto = "Prueba de Email Exitosa\n\nEste es un email de prueba del Sistema POS.\nSi recibiste este mensaje, la configuración está funcionando correctamente.\n\nFecha: " . date('d/m/Y H:i:s');
         $error = null;
         if ($this->enviarEmail($email_destino, $asunto, $mensaje_html, $mensaje_texto, $error)) {
-            $this->registrarEnvio($email_destino, $asunto, 'EMAIL_PRUEBA', 'EXITOSO');
-            return ['success' => true, 'message' => 'Email de prueba enviado correctamente'];
+            $this->registrarEnvio($email_destino, $asunto, 'EMAIL_PRUEBA', $this->useSmtp ? 'EXITOSO' : 'ENTREGADO A mail() (sin confirmar)');
+            if (!$this->useSmtp) {
+                return ['success' => true, 'warning' => true, 'message' => 'Se entregó al correo interno del servidor (mail()), que no confirma la entrega y en equipos locales como MAMP no envía nada. Activa SMTP para enviar de verdad.'];
+            }
+            return ['success' => true, 'message' => 'El servidor SMTP aceptó el correo. Revisa la bandeja de entrada y la carpeta de spam.'];
         } else {
             $this->registrarEnvio($email_destino, $asunto, 'EMAIL_PRUEBA', 'ERROR: ' . $error);
             return ['success' => false, 'message' => self::explicarError((string)$error, (string)$this->smtpHost, (string)$this->smtpPort), 'detalle' => mb_substr((string)$error, 0, 300)];

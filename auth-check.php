@@ -37,6 +37,34 @@ if (!isset($_SESSION['user_data']) || !isset($_SESSION['authenticated']) || !$_S
     exit;
 }
 
+// Cierre por inactividad: si pasaron más de SESSION_TIMEOUT segundos sin ninguna petición
+// (ni siquiera la actualización automática de una pantalla abierta), se pide iniciar sesión de nuevo.
+$ultimaActividad = (int) ($_SESSION['last_activity'] ?? $_SESSION['login_time'] ?? time());
+if (time() - $ultimaActividad > SESSION_TIMEOUT) {
+    $_SESSION = [];
+    session_destroy();
+    $esApi = strpos($_SERVER['REQUEST_URI'] ?? '', '/api/') !== false
+        || strpos($_SERVER['REQUEST_URI'] ?? '', '/controllers/') !== false
+        || stripos($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json') !== false
+        || strtolower($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'xmlhttprequest';
+    if ($esApi) {
+        http_response_code(401);
+        header('Content-Type: application/json');
+        echo json_encode(['success' => false, 'message' => 'Tu sesión expiró por inactividad']);
+    } else {
+        header('Location: ' . APP_BASE_PATH . '/login.php?message=expired');
+    }
+    exit;
+}
+$_SESSION['last_activity'] = time();
+
+// Cabeceras de seguridad para todas las páginas y controladores autenticados
+if (!headers_sent()) {
+    header('X-Frame-Options: SAMEORIGIN');          // no se puede incrustar en sitios ajenos (clickjacking)
+    header('X-Content-Type-Options: nosniff');
+    header('Referrer-Policy: same-origin');
+}
+
 // Revalidar contra la base de datos cada 60 s: si el usuario fue desactivado se cierra su
 // sesión, y si le cambiaron el rol los permisos se actualizan sin volver a iniciar sesión.
 if (time() - (int)($_SESSION['user_checked_at'] ?? 0) > 60) {
