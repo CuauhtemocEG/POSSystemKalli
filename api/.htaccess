@@ -1,0 +1,15 @@
+# API Gateway: todas las rutas de /api pasan por api/index.php
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Apache con FastCGI/CGI descarta Authorization; se reenvía para "Bearer kp_live_…"
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    # Los endpoints antiguos que existen como archivo (estado_mesas.php, notificaciones.php…)
+    # se siguen sirviendo directo; todo lo demás va al gateway.
+    RewriteCond %{REQUEST_FILENAME} -f
+    RewriteRule ^ - [L]
+
+    RewriteRule ^ index.php [L,QSA]
+</IfModule>

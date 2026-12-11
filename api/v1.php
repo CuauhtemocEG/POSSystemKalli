@@ -17,23 +17,14 @@
  * @package Kalli\POS\API
  */
 
-require_once __DIR__ . '/../config.php';
-
-// CORS Headers (solo se refleja el origen si está en CORS_ALLOWED_ORIGINS del .env)
-$allowedOrigin = cors_allowed_origin($_SERVER['HTTP_ORIGIN'] ?? null);
-if ($allowedOrigin !== null) {
-    header('Access-Control-Allow-Origin: ' . $allowedOrigin);
-    header('Vary: Origin');
-}
-header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type, Authorization');
-header('Access-Control-Allow-Credentials: true');
-
-// Handle preflight requests
-if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
-    http_response_code(200);
+// Solo se ejecuta a través del API Gateway (api/index.php), que ya aplicó CORS,
+// cabeceras de seguridad, autenticación, límite de peticiones y bitácora.
+if (!defined('GATEWAY_REQUEST')) {
+    http_response_code(404);
     exit;
 }
+
+require_once __DIR__ . '/../config.php';
 
 // Set response content type
 header('Content-Type: application/json; charset=utf-8');
@@ -42,8 +33,8 @@ header('Content-Type: application/json; charset=utf-8');
 $method = $_SERVER['REQUEST_METHOD'];
 $request_uri = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 
-// Remove /api/v1 prefix
-$path = preg_replace('#^/api/v1#', '', $request_uri);
+// Ruta sin el prefijo /api/v1 (el gateway ya la normalizó, también con APP_BASE_PATH)
+$path = defined('GATEWAY_ROUTE') ? GATEWAY_ROUTE : preg_replace('#^.*?/api/v1#', '', $request_uri);
 
 // Remove trailing slash
 $path = rtrim($path, '/');
@@ -100,7 +91,10 @@ try {
     // Load config and dependencies
     require_once __DIR__ . '/../config.php';
     require_once __DIR__ . '/../conexion.php';
-    require_once __DIR__ . '/../auth-check.php';
+    // Con llave de API el gateway ya autenticó; con sesión web se valida como en el resto del POS
+    if ((GATEWAY_PRINCIPAL['type'] ?? null) !== 'api_key') {
+        require_once __DIR__ . '/../auth-check.php';
+    }
     
     // Load controller
     $controller_path = __DIR__ . '/../src/Controllers/' . $controller_class . '.php';
@@ -114,6 +108,7 @@ try {
         exit;
     }
     
+    require_once __DIR__ . '/../src/Controllers/BaseController.php';
     require_once $controller_path;
     
     $controller_fqn = 'Kalli\\POS\\Controllers\\' . $controller_class;
@@ -155,14 +150,9 @@ try {
     // Call the method with parameters
     call_user_func_array([$controller, $method_to_call], $params);
     
-} catch (\Exception $e) {
-    http_response_code(500);
-    echo json_encode([
-        'success' => false,
-        'error' => env('APP_DEBUG') ? $e->getMessage() : 'Internal server error',
-        'timestamp' => time()
-    ]);
-    exit;
+} catch (\Throwable $e) {
+    // El gateway responde con problem+json y request_id, y registra el detalle en el log
+    throw $e;
 }
 
 /**

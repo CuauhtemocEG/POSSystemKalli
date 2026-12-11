@@ -39,3 +39,6 @@ Thumbs.db
 
 # Herramientas de front-end
 /node_modules/
+
+# Imágenes subidas por cada restaurante en modo SaaS
+/assets/img/t/

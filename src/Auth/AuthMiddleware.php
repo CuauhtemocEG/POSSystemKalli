@@ -43,7 +43,9 @@ class AuthMiddleware {
         
         $_SESSION['user_data'] = $userData;
         $_SESSION['authenticated'] = true;
-        
+        // El JWT se firma con la llave del restaurante (config.php), así que es de este tenant
+        $_SESSION['tenant_slug'] = defined('TENANT_SLUG') ? TENANT_SLUG : null;
+
         return true;
     }
     

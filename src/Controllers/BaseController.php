@@ -44,7 +44,7 @@ class BaseController {
      */
     public function __construct() {
         // Conectar a base de datos
-        require_once __DIR__ . '/../conexion.php';
+        require_once dirname(__DIR__, 2) . '/conexion.php';
         $this->pdo = conexion();
         
         // Obtener usuario actual
@@ -60,49 +60,31 @@ class BaseController {
      * @return array|null Usuario autenticado o null
      */
     protected function getCurrentUser() {
-        // Si hay sesión activa
-        if (isset($_SESSION['user_id'])) {
+        // Llamada con llave de API: el API Gateway ya la autenticó y fijó el restaurante
+        if (defined('GATEWAY_PRINCIPAL') && GATEWAY_PRINCIPAL['type'] === 'api_key') {
             return [
-                'id' => $_SESSION['user_id'],
-                'username' => $_SESSION['username'] ?? null,
-                'role' => $_SESSION['role'] ?? null,
-                'permissions' => $_SESSION['permissions'] ?? []
+                'id' => null,
+                'username' => 'api:' . GATEWAY_PRINCIPAL['name'],
+                'role' => 'api',
+                'permissions' => [],
+                'api_key_id' => GATEWAY_PRINCIPAL['api_key_id'],
+                'scopes' => GATEWAY_PRINCIPAL['scopes'],
             ];
         }
-        
-        // Si hay token JWT en header
-        $authHeader = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
-        if (preg_match('/Bearer\s+(.+)/i', $authHeader, $matches)) {
-            // Validar JWT (implementación simplificada)
-            $token = $matches[1];
-            if ($this->validateJWT($token)) {
-                return $this->getUserFromJWT($token);
-            }
+
+        // Sesión web creada por auth/login.php
+        if (!empty($_SESSION['authenticated']) && isset($_SESSION['user_data']['user_id'])) {
+            $u = $_SESSION['user_data'];
+            return [
+                'id' => $u['user_id'],
+                'username' => $u['username'] ?? null,
+                'role' => $u['rol'] ?? null,
+                'permissions' => $u['permisos'] ?? []
+            ];
         }
-        
-        return null;
-    }
-    
-    /**
-     * Validar JWT token
-     * 
-     * @param string $token Token JWT
-     * @return bool
-     */
-    protected function validateJWT($token) {
-        // TODO: Implementar validación JWT completa
-        // Por ahora, solo verificar que existe
-        return !empty($token);
-    }
-    
-    /**
-     * Obtener usuario desde JWT token
-     * 
-     * @param string $token Token JWT
-     * @return array|null
-     */
-    protected function getUserFromJWT($token) {
-        // TODO: Decodificar JWT y retornar usuario
+
+        // Los Bearer JWT ya no se aceptan aquí: la validación anterior aceptaba cualquier
+        // token no vacío. Las integraciones usan llaves de API a través del gateway.
         return null;
     }
     

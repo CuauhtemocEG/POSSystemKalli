@@ -174,8 +174,9 @@ function saveImage($file) {
         throw new Exception('El archivo no es una imagen válida');
     }
     
-    // Generate unique filename
-    $newName = uniqid() . '.' . $extension;
+    // Nombre único. En modo SaaS cada restaurante guarda en su carpeta (assets/img/t/{codigo}/);
+    // el nombre guardado incluye la subcarpeta, así las vistas siguen usando assets/img/{imagen}.
+    $newName = (defined('TENANT_SLUG') && TENANT_SLUG !== null ? 't/' . TENANT_SLUG . '/' : '') . uniqid() . '.' . $extension;
     $uploadPath = '../../assets/img/' . $newName;
     
     // Create directory if it doesn't exist
@@ -195,7 +196,15 @@ function saveImage($file) {
  * Delete image file
  */
 function deleteImage($imageName) {
-    if ($imageName && file_exists("../../assets/img/$imageName")) {
+    $imageName = (string) $imageName;
+    // Solo nombres simples o de la carpeta del propio restaurante: nunca rutas ajenas ni "../"
+    if ($imageName === '' || !preg_match('#^(t/[a-z0-9-]+/)?[A-Za-z0-9._-]+$#', $imageName) || strpos($imageName, '..') !== false) {
+        return;
+    }
+    if (defined('SAAS_ENABLED') && SAAS_ENABLED && strpos($imageName, 't/' . TENANT_SLUG . '/') !== 0) {
+        return;
+    }
+    if (file_exists("../../assets/img/$imageName")) {
         unlink("../../assets/img/$imageName");
     }
 }

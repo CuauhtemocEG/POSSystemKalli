@@ -128,6 +128,7 @@ $_SESSION['authenticated']   = true;
 $_SESSION['login_time']      = time();
 $_SESSION['last_activity']   = time();
 $_SESSION['user_checked_at'] = time();
+$_SESSION['tenant_slug']     = defined('TENANT_SLUG') ? TENANT_SLUG : null;   // modo SaaS: sesión atada al restaurante
 
 // Token JWT en cookie HttpOnly (lo usan la API v1 y el middleware); nunca viaja en el JSON
 setcookie('jwt_refresh_token', '', auth_cookie_options(time() - 3600));

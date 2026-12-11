@@ -37,6 +37,21 @@ if (!isset($_SESSION['user_data']) || !isset($_SESSION['authenticated']) || !$_S
     exit;
 }
 
+// Modo SaaS: la sesión pertenece a un solo restaurante. Si la cookie de sesión llega
+// con otro restaurante (otro subdominio o se cambió de restaurante), se cierra.
+if (defined('SAAS_ENABLED') && SAAS_ENABLED && ($_SESSION['tenant_slug'] ?? null) !== TENANT_SLUG) {
+    $_SESSION = [];
+    session_destroy();
+    if (\POS\Saas\Http::wantsJson()) {
+        http_response_code(401);
+        header('Content-Type: application/json');
+        echo json_encode(['success' => false, 'message' => 'La sesión no corresponde a este restaurante, inicia sesión nuevamente']);
+    } else {
+        header('Location: ' . APP_BASE_PATH . '/login.php');
+    }
+    exit;
+}
+
 // Cierre por inactividad: si pasaron más de SESSION_TIMEOUT segundos sin ninguna petición
 // (ni siquiera la actualización automática de una pantalla abierta), se pide iniciar sesión de nuevo.
 $ultimaActividad = (int) ($_SESSION['last_activity'] ?? $_SESSION['login_time'] ?? time());

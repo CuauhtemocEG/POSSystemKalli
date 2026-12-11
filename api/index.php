@@ -1,51 +1,21 @@
 <?php
 /**
- * POSSystemKalli API Entry Point
- * 
- * Router que maneja versionamiento de API
- * 
- * URL patterns:
- * /api/v1/resource          → routes to v1.php
- * /api/v2/resource          → routes to v2.php (future)
- * /api/resource             → defaults to v1
- * 
- * @package Kalli\POS\API
+ * Punto de entrada único de la API: todo /api/* pasa por el API Gateway
+ * (src/Gateway/Gateway.php): trazabilidad, seguridad, autenticación por llave
+ * o sesión, límite de peticiones, alcances, errores uniformes y bitácora.
+ *
+ *   GET  /api/v1/health      estado del servicio (público)
+ *   GET  /api/v1/me          quién llama, restaurante, plan y límite
+ *   *    /api/v1/{recurso}…  router v1 (api/v1.php → src/Controllers)
+ *
+ * Las URLs llegan aquí por api/.htaccess.
  */
 
-// Get request path
-$request_uri = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+define('GATEWAY_REQUEST', true);
 
-// Detect API version from URL
-preg_match('#/api/v(\d+)#', $request_uri, $version_match);
-$api_version = $version_match[1] ?? '1';
+// Lee la llave de API (si la hay) para resolver el restaurante y su BD
+require_once __DIR__ . '/../config.php';
 
-// Route to appropriate version handler
-switch ($api_version) {
-    case '1':
-        require_once __DIR__ . '/v1.php';
-        break;
-    case '2':
-        // Future: v2 compatibility
-        header('HTTP/1.1 404 Not Found');
-        header('Content-Type: application/json; charset=utf-8');
-        echo json_encode([
-            'success' => false,
-            'error' => 'API v2 is not yet available',
-            'available_versions' => ['v1'],
-            'timestamp' => time()
-        ]);
-        exit;
-    default:
-        // Unsupported version
-        header('HTTP/1.1 400 Bad Request');
-        header('Content-Type: application/json; charset=utf-8');
-        echo json_encode([
-            'success' => false,
-            'error' => "Unsupported API version: v$api_version",
-            'available_versions' => ['v1'],
-            'timestamp' => time()
-        ]);
-        exit;
-}
-
-?>
+\POS\Gateway\Gateway::handle(static function (string $route, string $resource): void {
+    require __DIR__ . '/v1.php';
+});

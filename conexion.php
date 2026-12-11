@@ -23,6 +23,7 @@ function conexion() {
 }
 
 // Inicializar sesión si no está iniciada (las opciones seguras de la cookie se fijan en config.php)
-if (session_status() === PHP_SESSION_NONE) {
+// Las llamadas con llave de API (API Gateway) no usan sesión ni reciben cookie.
+if (session_status() === PHP_SESSION_NONE && (!defined('GATEWAY_PRINCIPAL') || GATEWAY_PRINCIPAL['type'] !== 'api_key')) {
     session_start();
 }

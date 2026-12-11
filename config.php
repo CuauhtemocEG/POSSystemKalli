@@ -43,14 +43,24 @@ if (strpos($dbHost, ':') !== false) {
 }
 define('DB_HOST', $dbHost);
 define('DB_PORT', (string) $dbPort);
-define('DB_NAME', env('DB_NAME', 'kallijaguarpos'));
 define('DB_USER', env('DB_USER', 'root'));
 define('DB_PASS', (string) env('DB_PASS', $esMac ? 'root' : ''));
 define('DB_CHARSET', env('DB_CHARSET', 'utf8mb4'));
 unset($dbHost, $dbPort);
 
+// ── SaaS / API Gateway ──────────────────────────────────────
+// Con SAAS_ENABLED=true identifica el restaurante de la petición (TENANT_*)
+// y la app usa su BD; con false se usa DB_NAME como siempre.
+require_once __DIR__ . '/config/saas.php';
+// En modo SaaS sin restaurante identificado queda vacío (falla cerrado, nunca usa otra BD)
+define('DB_NAME', SAAS_ENABLED ? (string) (TENANT_DB_NAME ?? '') : env('DB_NAME', 'kallijaguarpos'));
+
 // ── Seguridad / JWT ─────────────────────────────────────────
-define('JWT_SECRET_KEY', (string) env('JWT_SECRET_KEY', 'kalli_jaguar_pos_2025_secret_key_super_secure'));
+// En modo SaaS cada restaurante firma sus tokens con una llave propia derivada,
+// así un token de un restaurante no sirve en otro.
+$jwtBase = (string) env('JWT_SECRET_KEY', 'kalli_jaguar_pos_2025_secret_key_super_secure');
+define('JWT_SECRET_KEY', TENANT_SLUG !== null ? hash_hmac('sha256', 'jwt|' . TENANT_SLUG, $jwtBase) : $jwtBase);
+unset($jwtBase);
 define('JWT_ALGORITHM', env('JWT_ALGORITHM', 'HS256'));
 define('JWT_EXPIRATION_TIME', (int) env('JWT_EXPIRATION_TIME', 8 * 60 * 60));   // 8 horas
 define('JWT_REFRESH_TIME', (int) env('JWT_REFRESH_TIME', 7 * 24 * 60 * 60));    // 7 días

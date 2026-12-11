@@ -1,0 +1,4 @@
+# Archivos internos del portal (_bootstrap.php, _layout.php…) no se sirven directo
+<FilesMatch "^_">
+    Require all denied
+</FilesMatch>
