@@ -160,7 +160,12 @@ try {
             
             // 🔥 NUEVA CONFIGURACIÓN DEL LOGO
             $config->establecer('logo_activado', isset($_POST['logo_activado']) ? '1' : '0', 'Logo activado en tickets');
-            $config->establecer('logo_imagen', $_POST['logo_imagen'] ?? 'LogoBlack.png', 'Imagen del logo para tickets');
+            // Solo logos permitidos para este restaurante (nada de rutas "../" ni archivos de otro)
+            $logoImagen = trim((string) ($_POST['logo_imagen'] ?? ''));
+            if ($logoImagen !== '' && !\POS\Branding\Logos::isAllowed($logoImagen)) {
+                throw new Exception('La imagen del logo no es válida.');
+            }
+            $config->establecer('logo_imagen', $logoImagen, 'Imagen del logo para tickets');
             $config->establecer('logo_tamaño', $_POST['logo_tamaño'] ?? 'grande', 'Tamaño del logo en tickets');
             
             echo json_encode([

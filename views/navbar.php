@@ -47,11 +47,20 @@ $navItems = [
 <aside class="app-sidebar" id="app-sidebar" aria-label="Navegación principal" data-collapsed="false">
   <div class="app-brand">
     <a href="index.php?page=mesas" class="app-brand-link" aria-label="Ir a mesas">
+      <?php
+        // Logo y nombre del restaurante (Configuración → Negocio → Logo del sistema)
+        $navLogo = \POS\Branding\Logos::appLogo();
+        $navName = \POS\Branding\Logos::businessName();
+      ?>
       <span class="app-brand-mark">
-        <img src="assets/img/kalliblanco.png" alt="Kalli Jaguar POS" class="app-logo">
+        <?php if ($navLogo !== null): ?>
+          <img src="<?= htmlspecialchars(\POS\Branding\Logos::url($navLogo), ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($navName, ENT_QUOTES, 'UTF-8') ?>" class="app-logo<?= $navLogo === 'kalliblanco.png' ? ' app-logo--mono' : '' ?>">
+        <?php else: ?>
+          <span class="app-logo app-logo--initial" aria-hidden="true"><?= htmlspecialchars(mb_strtoupper(mb_substr($navName, 0, 1)), ENT_QUOTES, 'UTF-8') ?></span>
+        <?php endif; ?>
       </span>
       <span class="app-brand-copy">
-        <strong>Kalli Jaguar</strong>
+        <strong><?= htmlspecialchars($navName, ENT_QUOTES, 'UTF-8') ?></strong>
         <small>Punto de venta</small>
       </span>
     </a>

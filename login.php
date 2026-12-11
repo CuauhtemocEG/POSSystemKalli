@@ -28,6 +28,18 @@ $aviso = match ($_GET['message'] ?? '') {
     default          => null,
 };
 $e = static fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
+
+// Marca del restaurante: logo subido en Configuración; si no hay, los logos originales
+// (instalación propia) o el nombre del negocio en texto (modo SaaS).
+$lgLogo = null;
+$lgName = APP_NAME;
+try {
+    $lgLogo = \POS\Branding\Logos::customAppLogo();
+    $lgName = \POS\Branding\Logos::businessName();
+} catch (Throwable $err) {
+    error_log('[login] marca: ' . $err->getMessage());
+}
+$lgDefault = !\POS\Branding\Logos::saasMode() && is_file(__DIR__ . '/assets/img/logo-login-blanco.png');
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -130,6 +142,8 @@ $e = static fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
         /* ── Panel del formulario ────────────────────────── */
         .lg-main { padding: 48px 46px 36px; display: flex; flex-direction: column; }
         .lg-logo-mobile { display: none; }
+        .lg-brand-logo--custom { width: auto; max-width: 220px; max-height: 120px; object-fit: contain; }
+        .lg-brand .lg-brand-name { margin: 0; font-family: 'Montserrat', 'Inter', system-ui, sans-serif; font-size: 1.9rem; font-weight: 700; color: #fff; line-height: 1.15; }
         .lg-main h1 { margin: 0; font-size: 1.6rem; font-weight: 700; color: rgb(var(--k-50)); letter-spacing: -0.01em; }
         .lg-sub { margin: 6px 0 26px; color: rgb(var(--k-400)); font-size: 0.92rem; line-height: 1.5; }
 
@@ -253,6 +267,7 @@ $e = static fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
             .lg-brand { display: none; }
             .lg-main { padding: 34px 26px 26px; }
             .lg-logo-mobile { display: block; width: 150px; height: auto; margin: 0 0 26px; }
+            .lg-logo-mobile--custom { width: auto; max-width: 170px; max-height: 90px; object-fit: contain; }
             .lg-logo-mobile--light { display: none; }
             html[data-theme="light"] .lg-logo-mobile--dark { display: none; }
             html[data-theme="light"] .lg-logo-mobile--light { display: block; }
@@ -271,7 +286,13 @@ $e = static fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 
     <div class="lg-shell">
         <aside class="lg-brand" aria-hidden="true">
-            <img class="lg-brand-logo" src="<?= asset('img/logo-login-blanco.png') ?>" alt="">
+            <?php if ($lgLogo !== null): ?>
+                <img class="lg-brand-logo lg-brand-logo--custom" src="<?= $e(\POS\Branding\Logos::url($lgLogo)) ?>" alt="">
+            <?php elseif ($lgDefault): ?>
+                <img class="lg-brand-logo" src="<?= asset('img/logo-login-blanco.png') ?>" alt="">
+            <?php else: ?>
+                <p class="lg-brand-name"><?= $e($lgName) ?></p>
+            <?php endif; ?>
             <div class="lg-brand-copy">
                 <h2>Todo el servicio,<br>en un solo lugar.</h2>
                 <p>Mesas, comandas, cocina y cortes de caja conectados en tiempo real.</p>
@@ -285,8 +306,12 @@ $e = static fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
         </aside>
 
         <main class="lg-main">
-            <img class="lg-logo-mobile lg-logo-mobile--dark" src="<?= asset('img/logo-login-blanco.png') ?>" alt="<?= $e(APP_NAME) ?>">
-            <img class="lg-logo-mobile lg-logo-mobile--light" src="<?= asset('img/logo-login-negro.png') ?>" alt="<?= $e(APP_NAME) ?>">
+            <?php if ($lgLogo !== null): ?>
+                <img class="lg-logo-mobile lg-logo-mobile--custom" src="<?= $e(\POS\Branding\Logos::url($lgLogo)) ?>" alt="<?= $e($lgName) ?>">
+            <?php elseif ($lgDefault): ?>
+                <img class="lg-logo-mobile lg-logo-mobile--dark" src="<?= asset('img/logo-login-blanco.png') ?>" alt="<?= $e(APP_NAME) ?>">
+                <img class="lg-logo-mobile lg-logo-mobile--light" src="<?= asset('img/logo-login-negro.png') ?>" alt="<?= $e(APP_NAME) ?>">
+            <?php endif; ?>
 
             <h1>Iniciar sesión</h1>
             <p class="lg-sub">Entra con el usuario que te asignó el administrador.</p>

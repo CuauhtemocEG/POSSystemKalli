@@ -586,7 +586,7 @@ try {
             $stmt = $pdo->prepare("SELECT clave, valor FROM configuracion WHERE clave IN ('empresa_nombre', 'empresa_direccion')");
             $stmt->execute();
             $configuraciones = $stmt->fetchAll(PDO::FETCH_KEY_PAIR);
-            $empresaNombre = $configuraciones['empresa_nombre'] ?? 'Kalli Jaguar';
+            $empresaNombre = $configuraciones['empresa_nombre'] ?? \POS\Branding\Logos::businessName();
             $empresaDireccion = $configuraciones['empresa_direccion'] ?? '';
             
             // Crear instancia de impresora

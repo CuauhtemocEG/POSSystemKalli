@@ -160,7 +160,11 @@ class ImpresorTermica {
      */
     public function imagenGigante($rutaImagen = null) {
         if ($rutaImagen === null) {
-            $rutaImagen = '../assets/img/LogoBlack.png';
+            $def = \POS\Branding\Logos::ticketDefault();
+            if ($def === null) {
+                return false;
+            }
+            $rutaImagen = '../assets/img/' . $def;
         }
         
         if (!file_exists($rutaImagen)) {
@@ -224,7 +228,11 @@ class ImpresorTermica {
         
         try {
             if ($rutaImagen === null) {
-                $rutaImagen = '../assets/img/LogoBlack.png';
+                $def = \POS\Branding\Logos::ticketDefault();
+                if ($def === null) {
+                    return false;
+                }
+                $rutaImagen = '../assets/img/' . $def;
             }
             
             if (!file_exists($rutaImagen)) {
@@ -341,7 +349,13 @@ class ImpresorTermica {
             $configs = $stmt->fetchAll(PDO::FETCH_KEY_PAIR);
             
             $logoActivado = ($configs['logo_activado'] ?? '1') == '1';
-            $logoImagen = $configs['logo_imagen'] ?? 'LogoBlack.png';
+            $logoImagen = (string) ($configs['logo_imagen'] ?? '');
+            if (!\POS\Branding\Logos::isAllowed($logoImagen)) {
+                $logoImagen = (string) \POS\Branding\Logos::ticketDefault();
+            }
+            if ($logoImagen === '') {
+                return false;
+            }
             $logoTamaño = $configs['logo_tamaño'] ?? 'grande';
             
             error_log("ImpresorTermica::imagenConfigurada() - Config: activado=$logoActivado, imagen=$logoImagen, tamaño=$logoTamaño");
@@ -413,8 +427,9 @@ class ImpresorTermica {
             error_log("ImpresorTermica::imagenConfigurada() - EXCEPCIÓN: " . $e->getMessage());
             error_log("ImpresorTermica::imagenConfigurada() - Stack trace: " . $e->getTraceAsString());
             // En caso de error, usar logo por defecto si existe
-            $rutaDefault = '../assets/img/LogoBlack.png';
-            if (file_exists($rutaDefault)) {
+            $def = \POS\Branding\Logos::ticketDefault();
+            $rutaDefault = $def !== null ? '../assets/img/' . $def : '';
+            if ($rutaDefault !== '' && file_exists($rutaDefault)) {
                 error_log("ImpresorTermica::imagenConfigurada() - Usando logo por defecto");
                 return $this->imagenESCPOS($rutaDefault, 120); // Usar tamaño pequeño por seguridad
             }
@@ -954,8 +969,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' || $ticketPreviewInput !== null) {
                 $impresora->saltoLinea();
                 
                 // ✅ IMAGEN GIGANTE que SÍ funciona
-                $impresora->imagenGigante('../assets/img/LogoBlack.png');
-                $impresora->texto('Kalli Jaguar', 'center', true, 'large');
+                $impresora->imagenGigante();
+                $impresora->texto(\POS\Branding\Logos::businessName($pdo ?? null), 'center', true, 'large');
                 $impresora->saltoLinea();
                 
                 $impresora->linea('-', 32);
@@ -983,7 +998,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' || $ticketPreviewInput !== null) {
                 
             case 'prueba_logo':
                 // Prueba específica para el logo configurado
-                $logoImagen = $input['logo_imagen'] ?? 'LogoBlack.png';
+                $logoImagen = (string) ($input['logo_imagen'] ?? '');
+                if (!\POS\Branding\Logos::isAllowed($logoImagen)) {
+                    throw new Exception('La imagen del logo no es válida.');
+                }
                 $logoTamaño = $input['logo_tamaño'] ?? 'grande';
                 $logoActivado = $input['logo_activado'] ?? true;
                 
@@ -1016,7 +1034,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' || $ticketPreviewInput !== null) {
                     $impresora->texto('[Logo desactivado]', 'center');
                 }
                 
-                $impresora->texto('Kalli Jaguar', 'center', true, 'large');
+                $impresora->texto(\POS\Branding\Logos::businessName($pdo), 'center', true, 'large');
                 
                 // Obtener y mostrar dirección de la empresa
                 $stmt_dir = $pdo->prepare("SELECT valor FROM configuracion WHERE clave = 'empresa_direccion'");

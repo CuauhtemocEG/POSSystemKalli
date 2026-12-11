@@ -85,6 +85,19 @@ body.sidebar-collapsed {
   object-fit: contain;
 }
 
+/* Sin logo: inicial del negocio */
+.app-logo--initial {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  font-family: 'Montserrat', 'Inter', system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 1.15rem;
+  color: #fff;
+  background: linear-gradient(135deg, rgb(var(--accent-500)), rgb(var(--accent-700)));
+}
+
 .app-brand-copy {
   min-width: 0;
   display: flex;
@@ -809,7 +822,8 @@ body.offline .app-status-pulse {
 
 .notif-recent b { color: rgb(var(--t-emerald)); }
 
-/* El logo de la barra lateral es blanco (kalliblanco.png): en tema claro se invierte a negro */
-html[data-theme="light"] .app-brand-mark img {
+/* El logo predeterminado es blanco (kalliblanco.png): en tema claro se invierte a negro.
+   Los logos subidos por el restaurante se muestran con sus colores. */
+html[data-theme="light"] .app-brand-mark img.app-logo--mono {
   filter: invert(1);
 }

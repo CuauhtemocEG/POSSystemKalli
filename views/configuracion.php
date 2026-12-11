@@ -83,14 +83,12 @@ $impAuto = $on('impresion_automatica');
 $impNombre = $v('nombre_impresora');
 $metodo = $v('metodo_impresion', 'local');
 $logoOn = $on('logo_activado', '1');
-$logoImg = $v('logo_imagen', 'LogoBlack.png');
+$logoImg = $v('logo_imagen', (string) \POS\Branding\Logos::ticketDefault());
 $logoTam = $v('logo_tamaño', 'grande');
-$logos = []; $otras = [];
-foreach (is_dir('./assets/img/') ? scandir('./assets/img/') : [] as $archivo) {
-    if (!in_array(strtolower(pathinfo($archivo, PATHINFO_EXTENSION)), ['png', 'jpg', 'jpeg', 'gif'], true)) continue;
-    // Las imágenes de productos tienen nombres generados (hex); los logos tienen nombre legible
-    if (preg_match('/^[0-9a-f]{13}( \(\d+\))?\./i', $archivo)) $otras[] = $archivo; else $logos[] = $archivo;
-}
+// Solo los logos de este restaurante (en modo SaaS, su carpeta; nunca los de otro negocio)
+$logos = \POS\Branding\Logos::available();
+$logoImgOk = \POS\Branding\Logos::exists($logoImg);
+$logoApp = \POS\Branding\Logos::customAppLogo($pdo);
 
 // ── Sistema ──
 $mysqlVersion = '';
@@ -370,13 +368,35 @@ $horasSesion = SESSION_TIMEOUT >= 3600 ? round(SESSION_TIMEOUT / 3600) . ' h' : 
         <div class="cfg-col">
           <div class="ui-card">
             <div class="ui-card-header">
+              <h2><i class="bi bi-stars"></i>Logo del sistema</h2>
+              <small>Menú lateral e inicio de sesión</small>
+            </div>
+            <div class="ui-card-body cfg-stack">
+              <div class="cfg-logo-preview cfg-logo-preview--app" id="app_logo_preview">
+                <?php if ($logoApp !== null): ?>
+                  <img src="<?= $h(\POS\Branding\Logos::url($logoApp)) ?>" alt="Logo del sistema">
+                <?php else: ?>
+                  <span class="cfg-logo-empty"><i class="bi bi-image"></i>Sin logo propio</span>
+                <?php endif; ?>
+              </div>
+              <small class="cfg-hint">PNG con fondo transparente, de al menos 256 px. Se muestra sobre fondo oscuro.</small>
+              <div class="cfg-logo-actions">
+                <button type="button" class="ui-btn ui-btn--primary" data-logo-upload="app"><i class="bi bi-upload"></i><?= $logoApp ? 'Cambiar logo' : 'Subir logo' ?></button>
+                <?php if ($logoApp !== null): ?>
+                  <button type="button" class="ui-btn" data-logo-remove="app"><i class="bi bi-trash"></i>Quitar</button>
+                <?php endif; ?>
+              </div>
+            </div>
+          </div>
+          <div class="ui-card">
+            <div class="ui-card-header">
               <h2><i class="bi bi-receipt"></i>Vista previa del ticket</h2>
               <small>Encabezado</small>
             </div>
             <div class="ui-card-body">
               <div class="cfg-ticket" aria-live="polite">
-                <?php if ($logoOn && is_file('./assets/img/' . $logoImg)): ?>
-                  <img src="assets/img/<?= rawurlencode($logoImg) ?>" alt="" class="cfg-ticket-logo">
+                <?php if ($logoOn && $logoImgOk): ?>
+                  <img src="<?= $h(\POS\Branding\Logos::url($logoImg)) ?>" alt="" class="cfg-ticket-logo">
                 <?php endif; ?>
                 <strong data-out="nombre"><?= $h($v('empresa_nombre', 'Restaurante POS')) ?></strong>
                 <span data-out="direccion"><?= $h($v('empresa_direccion')) ?></span>
@@ -504,14 +524,9 @@ $horasSesion = SESSION_TIMEOUT >= 3600 ? round(SESSION_TIMEOUT / 3600) . ' h' : 
                     <label for="logo_imagen">Imagen</label>
                     <select name="logo_imagen" id="logo_imagen" class="cfg-input">
                       <option value="">Seleccionar…</option>
-                      <optgroup label="Logos">
-                        <?php foreach ($logos as $a): ?><option value="<?= $h($a) ?>" <?= $a === $logoImg ? 'selected' : '' ?>><?= $h($a) ?></option><?php endforeach; ?>
-                      </optgroup>
-                      <?php if ($otras): ?>
-                      <optgroup label="Otras imágenes">
-                        <?php foreach ($otras as $a): ?><option value="<?= $h($a) ?>" <?= $a === $logoImg ? 'selected' : '' ?>><?= $h($a) ?></option><?php endforeach; ?>
-                      </optgroup>
-                      <?php endif; ?>
+                      <?php foreach ($logos as $a): ?>
+                        <option value="<?= $h($a) ?>" <?= $a === $logoImg ? 'selected' : '' ?>><?= $h(preg_match('#/logo-ticket-#', $a) ? 'Logo subido (' . basename($a) . ')' : basename($a)) ?></option>
+                      <?php endforeach; ?>
                     </select>
                   </div>
                   <div class="cfg-field">
@@ -524,13 +539,17 @@ $horasSesion = SESSION_TIMEOUT >= 3600 ? round(SESSION_TIMEOUT / 3600) . ' h' : 
                   </div>
                 </div>
                 <div id="logo_preview" class="cfg-logo-preview" data-size="<?= $h($logoTam) ?>">
-                  <?php if (is_file('./assets/img/' . $logoImg)): ?>
-                    <img src="assets/img/<?= rawurlencode($logoImg) ?>" alt="Vista previa del logo" id="img_preview">
+                  <?php if ($logoImgOk): ?>
+                    <img src="<?= $h(\POS\Branding\Logos::url($logoImg)) ?>" alt="Vista previa del logo" id="img_preview">
                   <?php else: ?>
                     <span class="cfg-logo-empty"><i class="bi bi-image"></i>Elige una imagen</span>
                   <?php endif; ?>
                 </div>
-                <button type="button" class="ui-btn" id="btn-probar-logo"><i class="bi bi-printer"></i>Imprimir prueba con logo</button>
+                <div class="cfg-logo-actions">
+                  <button type="button" class="ui-btn ui-btn--primary" data-logo-upload="ticket"><i class="bi bi-upload"></i>Subir logo del ticket</button>
+                  <button type="button" class="ui-btn" id="btn-probar-logo"><i class="bi bi-printer"></i>Imprimir prueba con logo</button>
+                </div>
+                <small class="cfg-hint">Para impresora térmica funciona mejor un logo en blanco y negro, horizontal.</small>
               </div>
             </div>
           </div>
@@ -783,10 +802,46 @@ $horasSesion = SESSION_TIMEOUT >= 3600 ? round(SESSION_TIMEOUT / 3600) . ' h' : 
     img.alt = 'Vista previa del logo';
     img.id = 'img_preview';
     img.onerror = () => { logoBox.innerHTML = '<span class="cfg-logo-empty is-err"><i class="bi bi-exclamation-triangle"></i>No se pudo cargar la imagen</span>'; };
-    img.src = 'assets/img/' + encodeURIComponent(logoSel.value);
+    img.src = 'assets/img/' + logoSel.value.split('/').map(encodeURIComponent).join('/');
     logoBox.appendChild(img);
   });
   $('#f-logo-tam').addEventListener('change', e => { logoBox.dataset.size = e.target.value; });
+
+  // ── Subir / quitar logos (controllers/logo.php) ──
+  const logoFile = document.createElement('input');
+  logoFile.type = 'file';
+  logoFile.accept = 'image/png,image/jpeg,image/webp,image/gif';
+  logoFile.hidden = true;
+  document.body.appendChild(logoFile);   // fuera de los formularios: no marca "cambios sin guardar"
+  let logoTipo = null;
+  async function enviarLogo(fd) {
+    Swal.fire({ title: 'Guardando logo…', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    try {
+      const r = await fetch('controllers/logo.php', { method: 'POST', body: fd, headers: { 'Accept': 'application/json' } });
+      const data = await r.json();
+      if (!data.success) throw new Error(data.message || 'No se pudo guardar el logo');
+      await Swal.fire({ icon: 'success', title: data.message, timer: 1200, showConfirmButton: false });
+      location.reload();
+    } catch (err) {
+      Swal.fire({ icon: 'error', title: 'Logo', text: err.message, confirmButtonColor: ACCENT });
+    }
+  }
+  $$('[data-logo-upload]').forEach(b => b.addEventListener('click', () => { logoTipo = b.dataset.logoUpload; logoFile.value = ''; logoFile.click(); }));
+  logoFile.addEventListener('change', () => {
+    const f = logoFile.files[0];
+    if (!f || !logoTipo) return;
+    if (f.size > 4 * 1024 * 1024) { Swal.fire({ icon: 'warning', title: 'Imagen muy pesada', text: 'El máximo es 4 MB.', confirmButtonColor: ACCENT }); return; }
+    const fd = new FormData();
+    fd.append('accion', 'subir'); fd.append('tipo', logoTipo); fd.append('logo', f);
+    enviarLogo(fd);
+  });
+  $$('[data-logo-remove]').forEach(b => b.addEventListener('click', async () => {
+    const ok = await Swal.fire({ icon: 'question', title: '¿Quitar el logo?', showCancelButton: true, confirmButtonText: 'Quitar', cancelButtonText: 'Cancelar', confirmButtonColor: ACCENT });
+    if (!ok.isConfirmed) return;
+    const fd = new FormData();
+    fd.append('accion', 'eliminar'); fd.append('tipo', b.dataset.logoRemove);
+    enviarLogo(fd);
+  }));
 
   $('#btn-probar-logo').addEventListener('click', async () => {
     if (!logoSel.value) { Swal.fire({ icon: 'warning', title: 'Sin imagen', text: 'Elige una imagen para probar.', confirmButtonColor: ACCENT }); return; }

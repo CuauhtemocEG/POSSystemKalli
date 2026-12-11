@@ -60,7 +60,7 @@ class OrdenPDF extends FPDF
         $this->SetDrawColor(200, 200, 200);
         $this->SetFont('Arial', '', 8);
         $this->SetTextColor(108, 117, 125);
-        $this->Cell(120, 6, t('Kalli Jaguar - Generado el ') . date('d/m/Y H:i'), 0, 0, 'L');
+        $this->Cell(120, 6, t(\POS\Branding\Logos::businessName() . ' - Generado el ') . date('d/m/Y H:i'), 0, 0, 'L');
         $this->Cell(60, 6, t('Página ') . $this->PageNo() . ' de {nb}', 0, 0, 'R');
     }
 

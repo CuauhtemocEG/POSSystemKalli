@@ -1768,6 +1768,11 @@
 .cfg-logo-empty { display: grid; justify-items: center; gap: 6px; color: #888; font-size: 0.82rem; }
 .cfg-logo-empty .bi { font-size: 1.8rem; }
 .cfg-logo-empty.is-err { color: #be123c; }
+/* Logo del sistema: se previsualiza sobre fondo oscuro, como en el menú */
+.cfg-logo-preview--app { background: rgb(var(--k-900)); border-color: rgb(var(--k-600)); }
+.cfg-logo-preview--app img { max-width: 70%; max-height: 110px; }
+.cfg-logo-preview--app .cfg-logo-empty { color: rgb(var(--k-400)); }
+.cfg-logo-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* Detección de impresoras */
 .cfg-detect { display: grid; gap: 10px; padding: 12px; border: 1px solid rgb(var(--k-700)); border-radius: var(--radius-md); background: rgb(var(--k-850)); }

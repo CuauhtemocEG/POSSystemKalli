@@ -110,6 +110,7 @@ class EmailSender {
      * Crear mensaje HTML para PIN
      */
     private function crearMensajeHTMLPin($empresa, $mesa, $producto, $pin, $expiracion, $razon, $orden_id) {
+        $sistema = htmlspecialchars(\POS\Branding\Logos::systemName(), ENT_QUOTES, 'UTF-8');
         $fecha_actual = date('d/m/Y H:i:s');
         
         return "
@@ -164,13 +165,13 @@ class EmailSender {
                     
                     <div class='warning'>
                         ⚠️ <strong>Importante:</strong> Este código expirará automáticamente en {$expiracion} minutos. 
-                        Ingrese el código en el Kalli Jaguar POS para autorizar la cancelación del producto.
+                        Ingrese el código en el {$sistema} para autorizar la cancelación del producto.
                     </div>
                     
                     <div style='text-align: center; margin-top: 30px;'>
                         <p><strong>¿Cómo usar este código?</strong></p>
                         <ol style='text-align: left; display: inline-block;'>
-                            <li>Abra el sistema Kalli Jaguar POS.</li>
+                            <li>Abra el sistema {$sistema}.</li>
                             <li>Vaya a la pestaña de Autorizaciones.</li>
                             <li>Ingrese el código PIN cuando se solicite o pulse USAR ESTE PIN.</li>
                             <li>Confirme la cancelación.</li>
@@ -179,7 +180,7 @@ class EmailSender {
                 </div>
                 
                 <div class='footer'>
-                    <p>Este email fue generado automáticamente por el Kalli Jaguar POS de {$empresa}</p>
+                    <p>Este email fue generado automáticamente por el {$sistema} de {$empresa}</p>
                     <p>No responda a este mensaje</p>
                 </div>
             </div>
@@ -191,6 +192,7 @@ class EmailSender {
      * Crear mensaje de texto plano para PIN
      */
     private function crearMensajeTextoPin($empresa, $mesa, $producto, $pin, $expiracion, $razon) {
+        $sistema = \POS\Branding\Logos::systemName();
         $fecha_actual = date('d/m/Y H:i:s');
         
         $mensaje = "🚨 AUTORIZACIÓN REQUERIDA - {$empresa}\n\n";
@@ -207,7 +209,7 @@ class EmailSender {
         $mensaje .= "\n🔑 CÓDIGO PIN DE AUTORIZACIÓN: {$pin}\n\n";
         $mensaje .= "⏰ Válido por {$expiracion} minutos\n\n";
         $mensaje .= "INSTRUCCIONES:\n";
-        $mensaje .= "1. Abra el sistema Kalli Jaguar POS.\n";
+        $mensaje .= "1. Abra el sistema {$sistema}.\n";
         $mensaje .= "2. Vaya a la pestaña de Autorizaciones.\n";
         $mensaje .= "3. Ingrese el código PIN cuando se solicite o pulse USAR ESTE PIN.\n";
         $mensaje .= "4. Confirme la cancelación.\n\n";
