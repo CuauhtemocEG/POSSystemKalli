@@ -542,8 +542,8 @@ $puedeDescuentos = $esAdministrador || $userInfo['rol'] === 'cajero' || hasPermi
                         abrirModalVariedades(producto);
                     } else {
                         // Sin variedades: preguntar cuántas piezas
-                        preguntarCantidadProducto(producto).then(function(cantidad) {
-                            if (cantidad) agregarProductoDirecto(producto_id, null, null, cantidad);
+                        preguntarCantidadProducto(producto).then(function(sel) {
+                            if (sel) agregarProductoDirecto(producto_id, null, sel.nota || null, sel.cantidad);
                         });
                     }
                 } else {
@@ -608,7 +608,7 @@ $puedeDescuentos = $esAdministrador || $userInfo['rol'] === 'cajero' || hasPermi
         if (!posTactil()) { input.focus(); input.select(); }
     }
 
-    /** 🔹 Modal para elegir cantidad de piezas; resuelve con el número o null si se cancela */
+    /** 🔹 Modal para elegir cantidad de piezas y nota opcional; resuelve con { cantidad, nota } o null si se cancela */
     function preguntarCantidadProducto(producto) {
         const precio = Number(producto.precio || 0);
         return Swal.fire({
@@ -617,7 +617,18 @@ $puedeDescuentos = $esAdministrador || $userInfo['rol'] === 'cajero' || hasPermi
                 '<span class="cx-label pm-center">¿Cuántas piezas?</span>' +
                 posQtyHtml('pm-qty-input', 1, 1, 99, 'Cantidad') +
                 posChipsHtml([1, 2, 3, 4, 5, 6, 8, 10], 1) +
-                '<div class="pm-line"><span><i class="bi bi-hourglass"></i> Quedan en “Sin enviar” hasta que las envíes</span><b id="pm-qty-total">' + posMoney(precio) + '</b></div>',
+                '<div class="pm-line"><span><i class="bi bi-hourglass"></i> Quedan en “Sin enviar” hasta que las envíes</span><b id="pm-qty-total">' + posMoney(precio) + '</b></div>' +
+                // Nota para cocina/bar: mismo campo que el modal de variedades (se ve en la comandera)
+                '<section class="pm-group pm-note pm-note-swal">' +
+                    '<label class="pm-note-toggle" for="pm-qty-nota-check">' +
+                        '<span class="pos-switch"><input type="checkbox" id="pm-qty-nota-check"><span></span></span>' +
+                        '<span class="pm-note-text"><b>Nota para cocina o bar</b><small>Sin cebolla, término medio, extra picante…</small></span>' +
+                    '</label>' +
+                    '<div id="pm-qty-nota-campo" class="pm-note-field" hidden>' +
+                        '<textarea id="pm-qty-nota" class="cx-textarea" rows="3" maxlength="200" placeholder="Escribe la indicación"></textarea>' +
+                        '<div class="pm-note-meta"><span><i class="bi bi-printer"></i> Se imprime en la comanda</span><span id="pm-qty-nota-contador">0/200</span></div>' +
+                    '</div>' +
+                '</section>',
             showCancelButton: true,
             reverseButtons: true,
             focusConfirm: false,
@@ -629,14 +640,37 @@ $puedeDescuentos = $esAdministrador || $userInfo['rol'] === 'cajero' || hasPermi
                     total.textContent = n ? posMoney(precio * n) : '—';
                     Swal.getConfirmButton().textContent = n ? (n === 1 ? 'Agregar 1 pieza' : 'Agregar ' + n + ' piezas') : 'Agregar';
                 });
+
+                const check = popup.querySelector('#pm-qty-nota-check');
+                const campo = popup.querySelector('#pm-qty-nota-campo');
+                const nota = popup.querySelector('#pm-qty-nota');
+                const contador = popup.querySelector('#pm-qty-nota-contador');
+                check.addEventListener('change', function() {
+                    campo.hidden = !check.checked;
+                    if (check.checked) {
+                        setTimeout(function() { nota.focus(); }, 60);
+                    } else {
+                        nota.value = '';
+                        contador.textContent = '0/200';
+                        contador.classList.remove('is-max');
+                    }
+                });
+                nota.addEventListener('input', function() {
+                    contador.textContent = nota.value.length + '/200';
+                    contador.classList.toggle('is-max', nota.value.length >= 200);
+                });
             },
             preConfirm: function() {
-                const n = Number(Swal.getPopup().querySelector('#pm-qty-input').value);
+                const popup = Swal.getPopup();
+                const n = Number(popup.querySelector('#pm-qty-input').value);
                 if (!Number.isInteger(n) || n < 1 || n > 99) {
                     Swal.showValidationMessage('Escribe una cantidad entre 1 y 99');
                     return false;
                 }
-                return n;
+                const nota = popup.querySelector('#pm-qty-nota-check').checked
+                    ? popup.querySelector('#pm-qty-nota').value.trim()
+                    : '';
+                return { cantidad: n, nota: nota };
             }
         }).then(function(result) {
             return result.isConfirmed ? result.value : null;

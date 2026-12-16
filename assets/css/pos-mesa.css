@@ -737,7 +737,10 @@ button, a, input, .product-card { -webkit-tap-highlight-color: transparent; touc
 .pm-note-text small { color: rgb(var(--k-400)); font-size: 0.78rem; }
 .pm-note-field { margin-top: 12px; }
 .pm-note-meta { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; color: rgb(var(--k-400)); font-size: 0.74rem; }
-#contador-caracteres.is-max { color: rgb(var(--t-amber)); font-weight: 700; }
+/* Nota dentro del diálogo de cantidad (SweetAlert centra el texto) */
+.pm-note-swal { margin-top: 14px; text-align: left; }
+.pm-note-swal .cx-textarea { width: 100%; }
+#contador-caracteres.is-max, #pm-qty-nota-contador.is-max { color: rgb(var(--t-amber)); font-weight: 700; }
 
 .pm-dialog-foot {
   display: flex; align-items: center; gap: 12px;
