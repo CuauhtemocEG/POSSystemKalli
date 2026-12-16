@@ -9,7 +9,7 @@
 ?>
   <link rel="stylesheet" href="<?= asset('css/frontend-views.css') ?>">
   </main>
-  <script src="js/auth.js"></script>
+  <script src="<?= versioned('js/auth.js') ?>"></script>
   <script src="<?= versioned('js/notificaciones.js') ?>"></script>
 </body>
 

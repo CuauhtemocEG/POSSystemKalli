@@ -3,9 +3,9 @@
 // Así la PWA funciona en cualquier carpeta o dominio configurado en APP_URL.
 const BASE = self.location.pathname.replace(/sw\.js$/, '');
 
-const CACHE_NAME = 'kalli-pos-v2.0.1';
-const STATIC_CACHE = 'static-v2.0.1';
-const DYNAMIC_CACHE = 'dynamic-v2.0.1';
+const CACHE_NAME = 'kalli-pos-v2.0.2';
+const STATIC_CACHE = 'static-v2.0.2';
+const DYNAMIC_CACHE = 'dynamic-v2.0.2';
 
 // Archivos locales que se precargan (si uno da 404 la instalación falla).
 // Todo es local: la app no depende de internet.

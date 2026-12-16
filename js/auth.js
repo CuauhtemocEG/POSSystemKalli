@@ -1,169 +1,81 @@
 /**
- * Funciones de autenticación del lado cliente
+ * Vigilancia de sesión del lado cliente.
+ *
+ * La fuente de verdad es la sesión PHP (auth-check.php), no el JWT: el token tiene
+ * una vida fija de 8 h y podía caducar mientras la sesión seguía viva, lo que
+ * provocaba un ciclo login.php → index.php → login.php con el aviso repitiéndose.
+ *
+ * Cuando la sesión expira se muestra UN solo aviso, se detienen las comprobaciones
+ * y se cierra la sesión en el servidor (auth/logout.php borra cookies httpOnly).
  */
+(function () {
+    'use strict';
 
-// Verificar token al cargar la página
-document.addEventListener('DOMContentLoaded', function() {
-    checkAuthStatus();
-});
+    const BASE = ((window.APP_CONFIG && window.APP_CONFIG.basePath) || '').replace(/\/$/, '');
+    const STATUS_URL = BASE + '/auth/session-status.php';
+    const LOGOUT_URL = BASE + '/auth/logout.php?motivo=inactividad';
+    const CHECK_MS = 30 * 1000;
 
-/**
- * Verificar estado de autenticación
- */
-async function checkAuthStatus() {
-    try {
-        const response = await fetch('auth/verify-token.php');
-        const result = await response.json();
-        
-        if (!result.valid) {
-            // Token inválido, redirigir al login
-            window.location.href = 'login.php';
-        }
-    } catch (error) {
-        console.error('Error verificando autenticación:', error);
-        // En caso de error, también redirigir al login
-        window.location.href = 'login.php';
-    }
-}
+    let expirada = false;   // evita avisos y redirecciones repetidas
+    let timer = null;
 
-/**
- * Interceptor para todas las peticiones AJAX
- */
-function setupAjaxInterceptors() {
-    // Configurar headers por defecto para fetch
-    const originalFetch = window.fetch;
-    window.fetch = function(...args) {
-        const [url, config = {}] = args;
-        
-        // Agregar token a los headers si existe
-        const token = getCookie('jwt_token');
-        if (token && !config.headers) {
-            config.headers = {};
-        }
-        if (token) {
-            config.headers['Authorization'] = `Bearer ${token}`;
-        }
-        
-        return originalFetch.apply(this, [url, config])
-            .then(response => {
-                // Verificar si la respuesta indica que el token expiró
-                if (response.status === 401) {
-                    handleUnauthorized();
-                }
-                return response;
-            })
-            .catch(error => {
-                console.error('Error en petición:', error);
-                throw error;
-            });
-    };
-}
+    function sesionExpirada() {
+        if (expirada) return;
+        expirada = true;
+        if (timer) { clearInterval(timer); timer = null; }
 
-/**
- * Manejar respuestas no autorizadas
- */
-function handleUnauthorized() {
-    // Limpiar cookies y redirigir
-    deleteCookie('jwt_token');
-    deleteCookie('jwt_refresh_token');
-    
-    Swal.fire({
-        icon: 'warning',
-        title: 'Sesión Expirada',
-        text: 'Tu sesión ha expirado. Por favor, inicia sesión nuevamente.',
-        confirmButtonText: 'Ir al Login'
-    }).then(() => {
-        window.location.href = 'login.php';
-    });
-}
+        const salir = () => { window.location.replace(LOGOUT_URL); };
 
-/**
- * Renovar token automáticamente
- */
-async function refreshTokenIfNeeded() {
-    try {
-        const response = await fetch('auth/verify-token.php');
-        const result = await response.json();
-        
-        if (result.valid && result.expires_at) {
-            const expiresAt = result.expires_at * 1000; // Convertir a milisegundos
-            const now = Date.now();
-            const timeUntilExpiry = expiresAt - now;
-            
-            // Si expira en menos de 5 minutos, intentar renovar
-            if (timeUntilExpiry < 5 * 60 * 1000) {
-                const refreshToken = getCookie('jwt_refresh_token');
-                if (refreshToken) {
-                    const refreshResponse = await fetch('auth/refresh-token.php', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                        },
-                        body: JSON.stringify({ refresh_token: refreshToken })
-                    });
-                    
-                    const refreshResult = await refreshResponse.json();
-                    if (refreshResult.success) {
-                        setCookie('jwt_token', refreshResult.access_token);
-                    }
-                }
-            }
-        }
-    } catch (error) {
-        console.error('Error renovando token:', error);
-    }
-}
-
-/**
- * Utilidades para cookies
- */
-function getCookie(name) {
-    let cookieValue = null;
-    if (document.cookie && document.cookie !== '') {
-        const cookies = document.cookie.split(';');
-        for (let i = 0; i < cookies.length; i++) {
-            const cookie = cookies[i].trim();
-            if (cookie.substring(0, name.length + 1) === (name + '=')) {
-                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
-                break;
-            }
+        if (window.Swal && typeof Swal.fire === 'function') {
+            Swal.fire({
+                icon: 'warning',
+                title: 'Sesión expirada',
+                text: 'Tu sesión ha expirado. Por favor, inicia sesión nuevamente.',
+                confirmButtonText: 'Ir al login',
+                allowOutsideClick: false,
+                allowEscapeKey: false,
+            }).then(salir);
+            // Si nadie toca la pantalla, salir solo después de unos segundos
+            setTimeout(salir, 8000);
+        } else {
+            salir();
         }
     }
-    return cookieValue;
-}
 
-function setCookie(name, value, days = 0) {
-    let expires = '';
-    if (days) {
-        const date = new Date();
-        date.setTime(date.getTime() + (days * 24 * 60 * 60 * 1000));
-        expires = '; expires=' + date.toUTCString();
+    async function verificarSesion() {
+        if (expirada) return;
+        try {
+            const r = await originalFetch(STATUS_URL, { credentials: 'same-origin', cache: 'no-store' });
+            if (r.status === 401) sesionExpirada();
+            // Otros errores (500, sin red) no cierran la sesión: se reintenta en la siguiente vuelta
+        } catch (e) {
+            /* sin conexión: no hacer nada */
+        }
     }
-    document.cookie = name + '=' + (value || '') + expires + '; path=/';
-}
 
-function deleteCookie(name) {
-    document.cookie = name + '=; Path=/; Expires=Thu, 01 Jan 1970 00:00:01 GMT;';
-}
+    function esMismoOrigen(input) {
+        try {
+            const url = typeof input === 'string' ? input : (input && input.url) || '';
+            return new URL(url, window.location.href).origin === window.location.origin;
+        } catch (e) {
+            return true;
+        }
+    }
 
-/**
- * Mostrar información del usuario logueado
- */
-function showUserInfo() {
-    fetch('auth/verify-token.php')
-        .then(response => response.json())
-        .then(result => {
-            if (result.valid && result.user) {
-                console.log('Usuario actual:', result.user);
-            }
+    // Interceptor: cualquier 401 de una petición propia marca la sesión como expirada
+    const originalFetch = window.fetch.bind(window);
+    window.fetch = function (input, init) {
+        return originalFetch(input, init).then(function (response) {
+            if (response.status === 401 && esMismoOrigen(input)) sesionExpirada();
+            return response;
         });
-}
+    };
 
-// Configurar interceptores al cargar
-setupAjaxInterceptors();
+    // Exponer para código existente que quiera forzar el aviso
+    window.handleUnauthorized = sesionExpirada;
 
-// Verificar renovación de token cada 5 minutos
-setInterval(refreshTokenIfNeeded, 5 * 60 * 1000);
-
-// Verificar estado de autenticación cada 30 segundos
-setInterval(checkAuthStatus, 30 * 1000);
+    document.addEventListener('DOMContentLoaded', verificarSesion);
+    timer = setInterval(function () { if (!document.hidden) verificarSesion(); }, CHECK_MS);
+    // Al volver a la pestaña (p. ej. tablet que estuvo bloqueada) comprobar de inmediato
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) verificarSesion(); });
+})();
