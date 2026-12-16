@@ -201,8 +201,11 @@ body.app-shell:not(.kiosk-mode) html {
     padding-left: 12px;
   }
 
+  /* Mismo alto que en escritorio: 100dvh descuenta la barra del navegador de la tableta;
+     con 100vh el pie de la orden (Cobrar y cerrar, botones) quedaba oculto debajo de ella. */
   .app-view-mesa.is-kiosk .kiosk-container {
     height: calc(100vh - var(--shell-topbar));
+    height: calc(100dvh - var(--shell-topbar));
   }
 }
 
