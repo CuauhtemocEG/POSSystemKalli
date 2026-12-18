@@ -569,15 +569,16 @@ final class ReportBuilder
         }
         $pdf->insights($ins);
 
-        // Desglose
-        $promoTotal = array_sum(array_map('floatval', array_column($promos, 'descuento')));
-        $pdf->section('Origen de los descuentos', 'De dónde provienen los descuentos del período.', 40);
-        $other = max(0, $s['descuento'] - $promoTotal - $d['manual_monto']);
+        // Desglose (promociones + manual + otros = descuento total)
+        $ds = $r->discountSummary($this->from, $this->to);
+        $promoTotal = $ds['promo_monto'];
+        $share = fn(float $v): array => ['bar' => $ds['total'] > 0 ? $v / $ds['total'] : 0, 'text' => ReportPdf::pct($ds['total'] > 0 ? $v / $ds['total'] * 100 : 0)];
+        $pdf->section('Origen de los descuentos', 'De dónde provienen los descuentos del período. Una orden puede tener promoción y descuento manual.', 40);
         $pdf->table([['Concepto', 40], ['Órdenes', 14, 'R'], ['Monto', 18, 'R'], ['% del descuento', 28]], array_values(array_filter([
-            ['Promociones automáticas', (string)array_sum(array_map('intval', array_column($promos, 'ordenes'))), ['text' => ReportPdf::money($promoTotal), 'bold' => true], ['bar' => $s['descuento'] > 0 ? $promoTotal / $s['descuento'] : 0, 'text' => ReportPdf::pct($s['descuento'] > 0 ? $promoTotal / $s['descuento'] * 100 : 0)]],
-            ['Descuento manual (%)', (string)(int)$d['manual_ordenes'], ['text' => ReportPdf::money($d['manual_monto']), 'bold' => true], ['bar' => $s['descuento'] > 0 ? $d['manual_monto'] / $s['descuento'] : 0, 'text' => ReportPdf::pct($s['descuento'] > 0 ? $d['manual_monto'] / $s['descuento'] * 100 : 0)]],
-            $other > 0.009 ? ['Otros ajustes', '—', ['text' => ReportPdf::money($other), 'bold' => true], ['bar' => $other / $s['descuento'], 'text' => ReportPdf::pct($other / $s['descuento'] * 100)]] : null,
-        ])), ['total' => ['Total descuentos', (string)(int)$d['con_descuento'], ReportPdf::money($s['descuento']), '']]);
+            ['Promociones automáticas', (string)$ds['promo_ordenes'], ['text' => ReportPdf::money($ds['promo_monto']), 'bold' => true], $share($ds['promo_monto'])],
+            ['Descuento manual (%)', (string)$ds['manual_ordenes'], ['text' => ReportPdf::money($ds['manual_monto']), 'bold' => true], $share($ds['manual_monto'])],
+            $ds['otros_monto'] > 0 ? ['Otros ajustes (personal, cuentas divididas)', (string)$ds['otros_ordenes'], ['text' => ReportPdf::money($ds['otros_monto']), 'bold' => true], $share($ds['otros_monto'])] : null,
+        ])), ['total' => ['Total descuentos', (string)(int)$d['con_descuento'], ReportPdf::money($ds['total']), '']]);
         if ($d['personal_ordenes'] > 0) {
             $pdf->note(sprintf('Consumo de personal: %d órdenes por %s (incluidas en la venta).', $d['personal_ordenes'], ReportPdf::money($d['personal_total'])));
         }
@@ -587,7 +588,28 @@ final class ReportBuilder
         $types = ['2x1' => '2x1', 'descuento_personal' => 'Desc. personal', 'porcentaje' => 'Porcentaje', 'monto_fijo' => 'Monto fijo'];
         $pdf->table([['Promoción', 32], ['Tipo', 14], ['Órdenes', 11, 'R'], ['Descuento', 16, 'R'], ['Prom./orden', 16, 'R'], ['% del total', 26]],
             array_map(fn($x) => [$x['nombre'], $types[$x['tipo']] ?? ucfirst(str_replace('_', ' ', $x['tipo'])), (string)$x['ordenes'], ['text' => ReportPdf::money($x['descuento']), 'bold' => true], ReportPdf::money($x['ordenes'] ? $x['descuento'] / $x['ordenes'] : 0), ['bar' => $promoTotal > 0 ? $x['descuento'] / $promoTotal : 0, 'text' => ReportPdf::pct($promoTotal > 0 ? $x['descuento'] / $promoTotal * 100 : 0)]], $promos),
-            ['empty' => 'No se aplicaron promociones en el período', 'total' => $promos ? ['Total', '', '', ReportPdf::money($promoTotal), '', ''] : null]);
+            ['empty' => 'No se aplicaron promociones en el período', 'total' => $promos ? ['Total', (string)$ds['promo_ordenes'], '', ReportPdf::money($promoTotal), '', ''] : null]);
+
+        $promoOrders = $r->promotionOrders($this->from, $this->to);
+        if ($promoOrders) {
+            $pdf->section('Órdenes con promoción', 'Cada orden cobrada con al menos una promoción.', 40);
+            $pdf->table([['Orden', 20], ['Cuándo', 11], ['Mesa', 11], ['Mesero', 15], ['Promociones', 19], ['Subtotal', 12, 'R'], ['Descuento', 12, 'R']],
+                array_map(fn($o) => ['#' . $o['codigo'], date('d/m H:i', strtotime($o['creada_en'])), (string)($o['mesa'] ?? '—'), (string)($o['mesero'] ?? '—'), (string)$o['promociones'], ReportPdf::money($o['subtotal']), ['text' => '-' . ReportPdf::money($o['descuento']), 'bold' => true]], $promoOrders),
+                ['total' => ['Total', '', '', '', '', '', '-' . ReportPdf::money($promoTotal)]]);
+        }
+
+        // Descuentos manuales
+        $pdf->section('Descuentos manuales', 'Descuentos en porcentaje activados a mano en la mesa, por porcentaje y por orden.', 40);
+        $byPct = $r->manualDiscountsByPercent($this->from, $this->to);
+        $pdf->table([['Porcentaje', 40], ['Órdenes', 20, 'R'], ['Descuento', 40, 'R']],
+            array_map(fn($g) => [\POS\Reports\SalesReport::percentLabel($g['porcentaje']), (string)$g['ordenes'], ['text' => ReportPdf::money($g['descuento']), 'bold' => true]], $byPct),
+            ['empty' => 'No se aplicaron descuentos manuales en el período', 'total' => $byPct ? ['Total', (string)$ds['manual_ordenes'], ReportPdf::money($ds['manual_monto'])] : null]);
+        $manual = $r->manualDiscountOrders($this->from, $this->to);
+        if ($manual) {
+            $pdf->table([['Orden', 20], ['Cuándo', 11], ['Mesa', 11], ['Mesero', 14], ['Aplicó', 14], ['%', 6, 'R'], ['Subtotal', 12, 'R'], ['Descuento', 12, 'R']],
+                array_map(fn($o) => ['#' . $o['codigo'], date('d/m H:i', strtotime($o['creada_en'])), (string)($o['mesa'] ?? '—'), (string)($o['mesero'] ?? '—'), (string)($o['aplico'] ?? 'Sin registro'), \POS\Reports\SalesReport::percentLabel($o['porcentaje']), ReportPdf::money($o['subtotal']), ['text' => '-' . ReportPdf::money($o['descuento']), 'bold' => true]], $manual),
+                ['total' => ['Total', '', '', '', '', '', '', '-' . ReportPdf::money($ds['manual_monto'])]]);
+        }
 
         // Descuento por día
         if ($this->from !== $this->to && $s['descuento'] > 0) {

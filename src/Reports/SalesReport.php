@@ -7,7 +7,8 @@
  *   - Las fechas se toman de ordenes.creada_en.
  *   - Si una orden tiene pagos parciales (división de cuenta), los montos y métodos
  *     salen de pagos_parciales; si no, de ordenes.total / ordenes.metodo_pago.
- *   - Descuento por promociones = subtotal - total.
+ *   - Descuento total = subtotal - total; se separa en promociones, manual y otros
+ *     (ver discountSummary).
  *   - La semana comercial va de lunes a domingo.
  *
  * Todas las consultas usan parámetros preparados y rangos semiabiertos
@@ -328,6 +329,165 @@ final class SalesReport
         } catch (Throwable $e) {
             return [];
         }
+    }
+
+    // ── Promociones y descuentos manuales ──────────────────
+    //
+    // El descuento total de una orden es subtotal − total. Se reparte en:
+    //   - promociones:  lo registrado en promociones_aplicadas al cerrar la orden
+    //   - manual:       subtotal × descuento_porcentaje_valor / 100 (mismo cálculo que
+    //                   cerrar_orden.php y division_cuentas.php)
+    //   - otros:        lo que queda (consumo de personal, cuentas divididas, ajustes)
+    // Así promociones + manual + otros = descuento total, siempre.
+
+    /** Descuento manual de una orden (alias de tabla: o) */
+    private const MANUAL_SQL = "CASE WHEN o.aplicar_descuento_porcentaje = 1 AND o.descuento_porcentaje_valor > 0
+            THEN ROUND(COALESCE(o.subtotal, o.total) * o.descuento_porcentaje_valor / 100, 2) ELSE 0 END";
+
+    /** Descuento total de una orden (alias de tabla: o) */
+    private const DISCOUNT_SQL = "GREATEST(COALESCE(o.subtotal, o.total) - o.total, 0)";
+
+    /** Promociones registradas por orden; usa 2 parámetros: desde, hasta */
+    private function promoByOrderSql(): string
+    {
+        return "(SELECT pa.orden_id, SUM(pa.descuento_aplicado) AS monto,
+                        GROUP_CONCAT(DISTINCT pr.nombre ORDER BY pr.nombre SEPARATOR ', ') AS nombres
+                 FROM promociones_aplicadas pa
+                 JOIN promociones pr ON pr.id = pa.promocion_id
+                 JOIN ordenes ox ON ox.id = pa.orden_id
+                 WHERE ox.estado = '" . self::PAID . "' AND ox.creada_en >= ? AND ox.creada_en < ?
+                 GROUP BY pa.orden_id)";
+    }
+
+    /**
+     * Totales de descuentos del rango, separados por origen.
+     * Claves: total, promo_ordenes, promo_monto, manual_ordenes, manual_monto, otros_ordenes, otros_monto
+     */
+    public function discountSummary(string $from, string $to): array
+    {
+        [$a, $b] = $this->bounds($from, $to);
+        $empty = ['total' => 0.0, 'promo_ordenes' => 0, 'promo_monto' => 0.0, 'manual_ordenes' => 0,
+                  'manual_monto' => 0.0, 'otros_ordenes' => 0, 'otros_monto' => 0.0];
+        try {
+            $r = $this->row(
+                "SELECT COALESCE(SUM(d.descuento), 0) AS total,
+                        COALESCE(SUM(d.promo > 0), 0) AS promo_ordenes,
+                        COALESCE(SUM(d.promo), 0) AS promo_monto,
+                        COALESCE(SUM(d.manual > 0), 0) AS manual_ordenes,
+                        COALESCE(SUM(d.manual), 0) AS manual_monto,
+                        COALESCE(SUM(d.descuento - d.promo - d.manual > 0.01), 0) AS otros_ordenes,
+                        COALESCE(SUM(GREATEST(d.descuento - d.promo - d.manual, 0)), 0) AS otros_monto
+                 FROM (
+                     SELECT " . self::DISCOUNT_SQL . " AS descuento,
+                            COALESCE(pa.monto, 0) AS promo,
+                            " . self::MANUAL_SQL . " AS manual
+                     FROM ordenes o
+                     LEFT JOIN " . $this->promoByOrderSql() . " pa ON pa.orden_id = o.id
+                     WHERE o.estado = ? AND o.creada_en >= ? AND o.creada_en < ?
+                 ) d",
+                [$a, $b, self::PAID, $a, $b]
+            );
+        } catch (Throwable $e) {
+            error_log('[SalesReport] discountSummary: ' . $e->getMessage());
+            return $empty;
+        }
+        $out = $empty;
+        foreach ($empty as $k => $v) {
+            $out[$k] = is_int($v) ? (int)($r[$k] ?? 0) : round((float)($r[$k] ?? 0), 2);
+        }
+        // Centavos de redondeo no cuentan como "otros"
+        if ($out['otros_monto'] < 0.01) {
+            $out['otros_monto'] = 0.0;
+            $out['otros_ordenes'] = 0;
+        }
+        return $out;
+    }
+
+    /** Órdenes cobradas con promoción: una fila por orden con sus promociones */
+    public function promotionOrders(string $from, string $to): array
+    {
+        [$a, $b] = $this->bounds($from, $to);
+        try {
+            return $this->rows(
+                "SELECT o.id, o.codigo, o.creada_en, m.nombre AS mesa,
+                        COALESCE(NULLIF(u.nombre_completo, ''), u.username) AS mesero,
+                        pa.nombres AS promociones,
+                        COALESCE(o.subtotal, o.total) AS subtotal,
+                        pa.monto AS descuento,
+                        o.total
+                 FROM ordenes o
+                 JOIN " . $this->promoByOrderSql() . " pa ON pa.orden_id = o.id
+                 LEFT JOIN mesas m ON m.id = o.mesa_id
+                 LEFT JOIN usuarios u ON u.id = o.usuario_id
+                 WHERE o.estado = ? AND o.creada_en >= ? AND o.creada_en < ?
+                 ORDER BY o.creada_en DESC",
+                [$a, $b, self::PAID, $a, $b]
+            );
+        } catch (Throwable $e) {
+            error_log('[SalesReport] promotionOrders: ' . $e->getMessage());
+            return [];
+        }
+    }
+
+    /**
+     * Órdenes cobradas con descuento manual (%): una fila por orden.
+     * "aplico" es quien activó el descuento (último registro DESCUENTO_MANUAL del historial).
+     */
+    public function manualDiscountOrders(string $from, string $to): array
+    {
+        [$a, $b] = $this->bounds($from, $to);
+        try {
+            return $this->rows(
+                "SELECT o.id, o.codigo, o.creada_en, m.nombre AS mesa,
+                        COALESCE(NULLIF(u.nombre_completo, ''), u.username) AS mesero,
+                        o.descuento_porcentaje_valor AS porcentaje,
+                        COALESCE(o.subtotal, o.total) AS subtotal,
+                        " . self::MANUAL_SQL . " AS descuento,
+                        o.total,
+                        (SELECT COALESCE(NULLIF(ua.nombre_completo, ''), ua.username)
+                           FROM historial_ordenes h JOIN usuarios ua ON ua.id = h.usuario_id
+                          WHERE h.orden_id = o.id AND h.accion = 'DESCUENTO_MANUAL'
+                          ORDER BY h.id DESC LIMIT 1) AS aplico
+                 FROM ordenes o
+                 LEFT JOIN mesas m ON m.id = o.mesa_id
+                 LEFT JOIN usuarios u ON u.id = o.usuario_id
+                 WHERE o.estado = ? AND o.creada_en >= ? AND o.creada_en < ?
+                   AND o.aplicar_descuento_porcentaje = 1 AND o.descuento_porcentaje_valor > 0
+                 ORDER BY o.creada_en DESC",
+                [self::PAID, $a, $b]
+            );
+        } catch (Throwable $e) {
+            error_log('[SalesReport] manualDiscountOrders: ' . $e->getMessage());
+            return [];
+        }
+    }
+
+    /** Descuentos manuales agrupados por porcentaje: porcentaje, ordenes, descuento */
+    public function manualDiscountsByPercent(string $from, string $to): array
+    {
+        [$a, $b] = $this->bounds($from, $to);
+        try {
+            return $this->rows(
+                "SELECT o.descuento_porcentaje_valor AS porcentaje,
+                        COUNT(*) AS ordenes,
+                        SUM(" . self::MANUAL_SQL . ") AS descuento
+                 FROM ordenes o
+                 WHERE o.estado = ? AND o.creada_en >= ? AND o.creada_en < ?
+                   AND o.aplicar_descuento_porcentaje = 1 AND o.descuento_porcentaje_valor > 0
+                 GROUP BY o.descuento_porcentaje_valor
+                 ORDER BY o.descuento_porcentaje_valor",
+                [self::PAID, $a, $b]
+            );
+        } catch (Throwable $e) {
+            error_log('[SalesReport] manualDiscountsByPercent: ' . $e->getMessage());
+            return [];
+        }
+    }
+
+    /** Porcentaje legible: 10.00 → "10%", 12.50 → "12.5%" */
+    public static function percentLabel($value): string
+    {
+        return rtrim(rtrim(number_format((float)$value, 2, '.', ''), '0'), '.') . '%';
     }
 
     /** Productos vendidos y cancelados agrupados por tipo (para el cierre del día) */

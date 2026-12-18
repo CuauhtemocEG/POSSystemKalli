@@ -85,6 +85,10 @@ try {
     $topProducts  = $report->topProducts($desde, $hasta, REPORTES_TOP_PRODUCTS);
     $byTable      = $report->salesByTable($desde, $hasta);
     $promos       = $report->appliedPromotions($desde, $hasta);
+    $discounts    = $report->discountSummary($desde, $hasta);
+    $promoOrders  = $report->promotionOrders($desde, $hasta);
+    $manualOrders = $report->manualDiscountOrders($desde, $hasta);
+    $manualByPct  = $report->manualDiscountsByPercent($desde, $hasta);
     $openOrders   = $report->openOrders();
     $closedPage   = max(1, (int)($_GET['pc'] ?? 1));
     $closed       = $report->closedOrders($desde, $hasta, $closedPage, REPORTES_CLOSED_PER_PAGE);
@@ -195,9 +199,12 @@ $chartData = [
         <div class="ui-equation-op">−</div>
         <div class="ui-stat">
             <div>
-                <p class="ui-stat-label">Promociones aplicadas</p>
+                <p class="ui-stat-label">Descuentos</p>
                 <p class="ui-stat-value"><?= $money($summary['descuento']) ?></p>
-                <p class="ui-stat-hint"><?= $summary['subtotal'] > 0 ? number_format($summary['descuento'] / $summary['subtotal'] * 100, 1) : '0.0' ?>% del total</p>
+                <p class="ui-stat-hint">
+                    Promociones <?= $money($discounts['promo_monto']) ?> · Manuales <?= $money($discounts['manual_monto']) ?><?= $discounts['otros_monto'] > 0 ? ' · Otros ' . $money($discounts['otros_monto']) : '' ?>
+                    · <?= $summary['subtotal'] > 0 ? number_format($summary['descuento'] / $summary['subtotal'] * 100, 1) : '0.0' ?>% de la venta
+                </p>
             </div>
             <span class="ui-stat-icon ui-tone-warning"><i class="bi bi-gift"></i></span>
         </div>
@@ -471,13 +478,53 @@ $chartData = [
         </section>
     </div>
 
+    <!-- Promociones y descuentos manuales -->
+    <div class="ui-section-title" id="descuentos">
+        <h2>Promociones y descuentos</h2>
+        <p><?= htmlspecialchars($rangeLabel) ?> · una orden puede tener promoción y descuento manual a la vez</p>
+    </div>
+    <section class="ui-stats" aria-label="Descuentos">
+        <div class="ui-stat">
+            <div>
+                <p class="ui-stat-label">Promociones</p>
+                <p class="ui-stat-value"><?= $money($discounts['promo_monto']) ?></p>
+                <p class="ui-stat-hint"><?= $discounts['promo_ordenes'] ?> orden(es) · <?= count($promos) ?> promoción(es) distinta(s)</p>
+            </div>
+            <span class="ui-stat-icon ui-tone-warning"><i class="bi bi-gift"></i></span>
+        </div>
+        <div class="ui-stat">
+            <div>
+                <p class="ui-stat-label">Descuentos manuales</p>
+                <p class="ui-stat-value"><?= $money($discounts['manual_monto']) ?></p>
+                <p class="ui-stat-hint"><?= $discounts['manual_ordenes'] ?> orden(es)<?= $manualByPct ? ' · ' . htmlspecialchars(implode(', ', array_map(static fn($g) => SalesReport::percentLabel($g['porcentaje']), $manualByPct))) : '' ?></p>
+            </div>
+            <span class="ui-stat-icon ui-tone-accent"><i class="bi bi-percent"></i></span>
+        </div>
+        <div class="ui-stat">
+            <div>
+                <p class="ui-stat-label">Otros ajustes</p>
+                <p class="ui-stat-value"><?= $money($discounts['otros_monto']) ?></p>
+                <p class="ui-stat-hint"><?= $discounts['otros_ordenes'] ? $discounts['otros_ordenes'] . ' orden(es) · personal o cuentas divididas' : 'Sin ajustes fuera de promociones y manuales' ?></p>
+            </div>
+            <span class="ui-stat-icon ui-tone-neutral"><i class="bi bi-sliders"></i></span>
+        </div>
+        <div class="ui-stat">
+            <div>
+                <p class="ui-stat-label">Total descontado</p>
+                <p class="ui-stat-value"><?= $money($discounts['total']) ?></p>
+                <p class="ui-stat-hint"><?= $summary['subtotal'] > 0 ? number_format($discounts['total'] / $summary['subtotal'] * 100, 1) : '0.0' ?>% del total de venta</p>
+            </div>
+            <span class="ui-stat-icon ui-tone-danger"><i class="bi bi-tags"></i></span>
+        </div>
+    </section>
+
     <!-- Promociones aplicadas -->
     <section class="ui-card">
-        <div class="ui-card-header"><h2>Promociones aplicadas</h2><small>Descuento total <?= $money($summary['descuento']) ?></small></div>
+        <div class="ui-card-header"><h2>Promociones aplicadas</h2><small><?= $discounts['promo_ordenes'] ?> orden(es) · <?= $money($discounts['promo_monto']) ?></small></div>
         <?php if ($promos): ?>
             <div class="ui-table-wrap">
                 <table class="ui-table ui-table--stack">
-                    <thead><tr><th>Promoción</th><th>Tipo</th><th class="is-num">Órdenes</th><th class="is-num">Descuento</th></tr></thead>
+                    <thead><tr><th>Promoción</th><th>Tipo</th><th class="is-num">Órdenes</th><th class="is-num">Descuento</th><th class="is-num">Promedio por orden</th></tr></thead>
                     <tbody>
                         <?php foreach ($promos as $p): ?>
                             <tr>
@@ -485,13 +532,78 @@ $chartData = [
                                 <td data-label="Tipo"><span class="ui-badge ui-badge--warning"><?= htmlspecialchars(str_replace('_', ' ', $p['tipo'])) ?></span></td>
                                 <td data-label="Órdenes" class="is-num"><?= (int)$p['ordenes'] ?></td>
                                 <td data-label="Descuento" class="is-num is-strong"><?= $money($p['descuento']) ?></td>
+                                <td data-label="Promedio por orden" class="is-num"><?= $money((int)$p['ordenes'] ? $p['descuento'] / (int)$p['ordenes'] : 0) ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+            <div class="ui-table-wrap">
+                <table class="ui-table ui-table--stack">
+                    <thead><tr><th>Orden</th><th>Cuándo</th><th>Mesa</th><th>Mesero</th><th>Promociones</th><th class="is-num">Subtotal</th><th class="is-num">Descuento</th><th class="is-num">Cobrado</th><th><span class="sr-only">Acción</span></th></tr></thead>
+                    <tbody>
+                        <?php foreach ($promoOrders as $o): ?>
+                            <tr>
+                                <td data-label="Orden" class="is-strong">#<?= htmlspecialchars($o['codigo']) ?></td>
+                                <td data-label="Cuándo" class="is-muted"><?= date('d/m H:i', strtotime($o['creada_en'])) ?></td>
+                                <td data-label="Mesa"><?= htmlspecialchars($o['mesa'] ?? '—') ?></td>
+                                <td data-label="Mesero"><?= htmlspecialchars($o['mesero'] ?? '—') ?></td>
+                                <td data-label="Promociones"><?= htmlspecialchars($o['promociones']) ?></td>
+                                <td data-label="Subtotal" class="is-num"><?= $money($o['subtotal']) ?></td>
+                                <td data-label="Descuento" class="is-num is-strong">−<?= $money($o['descuento']) ?></td>
+                                <td data-label="Cobrado" class="is-num"><?= $money($o['total']) ?></td>
+                                <td data-label=""><a class="ui-btn ui-btn--icon" href="?page=orden_detalle&id=<?= (int)$o['id'] ?>" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></a></td>
                             </tr>
                         <?php endforeach; ?>
                     </tbody>
                 </table>
             </div>
         <?php else: ?>
-            <div class="ui-empty"><i class="bi bi-gift"></i>No se registraron promociones en este período</div>
+            <div class="ui-empty"><i class="bi bi-gift"></i>No se aplicaron promociones en este período</div>
+        <?php endif; ?>
+    </section>
+
+    <!-- Descuentos manuales -->
+    <section class="ui-card">
+        <div class="ui-card-header"><h2>Descuentos manuales</h2><small><?= $discounts['manual_ordenes'] ?> orden(es) · <?= $money($discounts['manual_monto']) ?></small></div>
+        <?php if ($manualOrders): ?>
+            <div class="ui-table-wrap">
+                <table class="ui-table ui-table--stack">
+                    <thead><tr><th>Porcentaje</th><th class="is-num">Órdenes</th><th class="is-num">Descuento</th></tr></thead>
+                    <tbody>
+                        <?php foreach ($manualByPct as $g): ?>
+                            <tr>
+                                <td data-label="Porcentaje"><span class="ui-badge ui-badge--info"><i class="bi bi-percent"></i> <?= SalesReport::percentLabel($g['porcentaje']) ?></span></td>
+                                <td data-label="Órdenes" class="is-num"><?= (int)$g['ordenes'] ?></td>
+                                <td data-label="Descuento" class="is-num is-strong"><?= $money($g['descuento']) ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+            <div class="ui-table-wrap">
+                <table class="ui-table ui-table--stack">
+                    <thead><tr><th>Orden</th><th>Cuándo</th><th>Mesa</th><th>Mesero</th><th>Aplicó</th><th class="is-num">%</th><th class="is-num">Subtotal</th><th class="is-num">Descuento</th><th class="is-num">Cobrado</th><th><span class="sr-only">Acción</span></th></tr></thead>
+                    <tbody>
+                        <?php foreach ($manualOrders as $o): ?>
+                            <tr>
+                                <td data-label="Orden" class="is-strong">#<?= htmlspecialchars($o['codigo']) ?></td>
+                                <td data-label="Cuándo" class="is-muted"><?= date('d/m H:i', strtotime($o['creada_en'])) ?></td>
+                                <td data-label="Mesa"><?= htmlspecialchars($o['mesa'] ?? '—') ?></td>
+                                <td data-label="Mesero"><?= htmlspecialchars($o['mesero'] ?? '—') ?></td>
+                                <td data-label="Aplicó"><?= $o['aplico'] ? htmlspecialchars($o['aplico']) : '<span class="is-muted">Sin registro</span>' ?></td>
+                                <td data-label="%" class="is-num"><?= SalesReport::percentLabel($o['porcentaje']) ?></td>
+                                <td data-label="Subtotal" class="is-num"><?= $money($o['subtotal']) ?></td>
+                                <td data-label="Descuento" class="is-num is-strong">−<?= $money($o['descuento']) ?></td>
+                                <td data-label="Cobrado" class="is-num"><?= $money($o['total']) ?></td>
+                                <td data-label=""><a class="ui-btn ui-btn--icon" href="?page=orden_detalle&id=<?= (int)$o['id'] ?>" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></a></td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php else: ?>
+            <div class="ui-empty"><i class="bi bi-percent"></i>No se aplicaron descuentos manuales en este período</div>
         <?php endif; ?>
     </section>
 
@@ -734,6 +846,34 @@ $chartData = [
                     <strong id="cierre-total-gastos" style="color:rgb(var(--t-amber))">$0.00</strong>
                 </div>
             </div>
+
+            <!-- Mismo bloque que imprime el ticket de corte (controllers/imprimir_termica.php, cierre_rapido) -->
+            <details class="ui-card">
+                <summary class="ui-card-header" style="cursor:pointer;list-style:none"><h2><i class="bi bi-tags"></i> Promociones y descuentos · <?= $money($discounts['total']) ?></h2><i class="bi bi-chevron-down"></i></summary>
+                <div class="ui-card-body">
+                    <?php if ($discounts['total'] <= 0): ?>
+                        <div class="ui-empty" style="padding:16px">Sin promociones ni descuentos en este período</div>
+                    <?php else: ?>
+                        <dl class="ui-kv">
+                            <?php if ($discounts['promo_ordenes']): ?>
+                                <div><dt><strong>Promociones (<?= $discounts['promo_ordenes'] ?> órd.)</strong></dt><dd><strong>−<?= $money($discounts['promo_monto']) ?></strong></dd></div>
+                                <?php foreach ($promos as $p): ?>
+                                    <div><dt>&nbsp;&nbsp;<?= htmlspecialchars($p['nombre']) ?> (<?= (int)$p['ordenes'] ?>)</dt><dd>−<?= $money($p['descuento']) ?></dd></div>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                            <?php if ($discounts['manual_ordenes']): ?>
+                                <div><dt><strong>Descuento manual (<?= $discounts['manual_ordenes'] ?> órd.)</strong></dt><dd><strong>−<?= $money($discounts['manual_monto']) ?></strong></dd></div>
+                                <?php foreach ($manualByPct as $g): ?>
+                                    <div><dt>&nbsp;&nbsp;<?= SalesReport::percentLabel($g['porcentaje']) ?> (<?= (int)$g['ordenes'] ?>)</dt><dd>−<?= $money($g['descuento']) ?></dd></div>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                            <?php if ($discounts['otros_ordenes']): ?>
+                                <div><dt><strong>Otros ajustes (<?= $discounts['otros_ordenes'] ?> órd.)</strong></dt><dd><strong>−<?= $money($discounts['otros_monto']) ?></strong></dd></div>
+                            <?php endif; ?>
+                        </dl>
+                    <?php endif; ?>
+                </div>
+            </details>
 
             <details class="ui-card">
                 <summary class="ui-card-header" style="cursor:pointer;list-style:none"><h2><i class="bi bi-grid-3x3-gap"></i> Productos vendidos por tipo</h2><i class="bi bi-chevron-down"></i></summary>

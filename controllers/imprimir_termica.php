@@ -1136,6 +1136,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' || $ticketPreviewInput !== null) {
                 $impresora->linea('=', 45);
                 $impresora->texto('EFECTIVO: $' . number_format($efectivo, 2), 'right', true, 'large');
 
+                // Promociones y descuentos manuales del periodo (una línea por promoción y por %)
+                $reporteCorte = new \POS\Reports\SalesReport($pdo, APP_TIMEZONE);
+                $corteDesde = \POS\Reports\SalesReport::validDate($fechaDesde, date('Y-m-d'));
+                $corteHasta = \POS\Reports\SalesReport::validDate($fechaHasta, $corteDesde);
+                $desc = $reporteCorte->discountSummary($corteDesde, $corteHasta);
+                $lineaCorte = static function (string $izq, float $monto): string {
+                    $der = '-$' . number_format($monto, 2);
+                    $izq = mb_strimwidth($izq, 0, 44 - strlen($der), '', 'UTF-8');
+                    return $izq . str_repeat('.', max(1, 45 - mb_strlen($izq, 'UTF-8') - strlen($der))) . $der;
+                };
+
+                $impresora->linea('-', 45);
+                $impresora->texto('DESCUENTOS', 'left', true);
+                if ($desc['total'] <= 0) {
+                    $impresora->texto('Sin promociones ni descuentos', 'left');
+                } else {
+                    if ($desc['promo_ordenes'] > 0) {
+                        $impresora->texto($lineaCorte('Promociones (' . $desc['promo_ordenes'] . ' ord)', $desc['promo_monto']), 'left', true);
+                        foreach ($reporteCorte->appliedPromotions($corteDesde, $corteHasta) as $p) {
+                            $impresora->texto($lineaCorte(' ' . $p['nombre'] . ' (' . (int)$p['ordenes'] . ')', (float)$p['descuento']), 'left');
+                        }
+                    }
+                    if ($desc['manual_ordenes'] > 0) {
+                        $impresora->texto($lineaCorte('Desc. manual (' . $desc['manual_ordenes'] . ' ord)', $desc['manual_monto']), 'left', true);
+                        foreach ($reporteCorte->manualDiscountsByPercent($corteDesde, $corteHasta) as $g) {
+                            $impresora->texto($lineaCorte(' ' . \POS\Reports\SalesReport::percentLabel($g['porcentaje']) . ' (' . (int)$g['ordenes'] . ')', (float)$g['descuento']), 'left');
+                        }
+                    }
+                    if ($desc['otros_ordenes'] > 0) {
+                        $impresora->texto($lineaCorte('Otros ajustes (' . $desc['otros_ordenes'] . ' ord)', $desc['otros_monto']), 'left', true);
+                    }
+                    $impresora->texto('Total descuentos: -$' . number_format($desc['total'], 2), 'right', true);
+                }
+
                 // Productos vendidos por tipo
                 if (!empty($productosPorTipo)) {
                     $impresora->saltoLinea();

@@ -167,6 +167,7 @@
 .ui-tone-success { background: rgb(16 185 129 / 0.14); color: rgb(var(--t-emerald)); }
 .ui-tone-warning { background: rgb(245 158 11 / 0.14); color: rgb(var(--t-amber)); }
 .ui-tone-danger { background: rgb(244 63 94 / 0.14);  color: rgb(var(--t-rose)); }
+.ui-tone-neutral { background: rgb(var(--k-700)); color: rgb(var(--k-200)); }
 
 /* ── Panel ───────────────────────────────────────────────── */
 .ui-card {
@@ -248,6 +249,12 @@
 .ui-table-wrap {
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
+}
+
+/* Dos tablas seguidas en una tarjeta (resumen + detalle) */
+.ui-table-wrap + .ui-table-wrap {
+  border-top: 1px solid rgb(var(--k-700));
+  margin-top: 4px;
 }
 
 .ui-table {
